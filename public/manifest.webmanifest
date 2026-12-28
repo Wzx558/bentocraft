@@ -1,0 +1,18 @@
+{
+  "name": "BentoCraft · 拼图主页",
+  "short_name": "BentoCraft",
+  "description": "零代码、免 AI、像搭积木一样拖拽卡片做出你的专属个人主页",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8f7f4",
+  "theme_color": "#18181b",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,552 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   BentoCraft · Architectural Modular Homepage Studio
+   Modeled after shuoshitong.com / Attio Architectural Design System:
+   Pure white canvas, 1px hairline rails & crosshairs, crisp neo-grotesk type,
+   solid carbon primary controls, restrained cobalt blue accents, tabular-nums.
+   ========================================================================== */
+
+:root {
+  /* Core Surfaces */
+  --bg: #ffffff;
+  --bg-subtle: #fbfbfd;
+  --bg-muted: #f4f5f7;
+  --bg-hover: #f0f2f5;
+  --bg-dark: #111315;
+  --bg-dark-elev: #1a1d21;
+
+  /* Ink Scale */
+  --ink: #131517;
+  --ink-2: #525866;
+  --ink-3: #868c98;
+  --ink-4: #b3b9c4;
+
+  /* Hairlines */
+  --line: #e6e8ec;
+  --line-subtle: #eff1f4;
+  --line-strong: #cfd4dc;
+  --border: 1px solid var(--line);
+
+  /* Actions & Restrained Cobalt Accent */
+  --btn-dark: #141517;
+  --btn-dark-hover: #272a30;
+  --accent: #266df0;
+  --accent-hover: #1a5cd6;
+  --accent-soft: rgba(38, 109, 240, 0.08);
+  --accent-border: rgba(38, 109, 240, 0.28);
+
+  /* Semantic Status */
+  --fit-bg: #ecfdf3;
+  --fit-fg: #0e8345;
+  --fit-dot: #16a34a;
+  --fit-border: #d1fadf;
+
+  --reach-bg: #fffaeb;
+  --reach-fg: #b54708;
+  --reach-dot: #d97706;
+  --reach-border: #fedf89;
+
+  --stretch-bg: #fef3f2;
+  --stretch-fg: #b42318;
+  --stretch-dot: #dc2626;
+  --stretch-border: #fecdca;
+
+  /* Architectural Radii */
+  --r-xs: 5px;
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+
+  /* Whisper-Light Precision Shadows */
+  --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --shadow-sm: 0 2px 6px -1px rgba(16, 24, 40, 0.05), 0 1px 2px rgba(16, 24, 40, 0.03);
+  --shadow-md: 0 10px 26px -10px rgba(16, 24, 40, 0.11), 0 2px 6px -2px rgba(16, 24, 40, 0.04);
+  --shadow-lg: 0 24px 52px -16px rgba(16, 24, 40, 0.15), 0 4px 12px -4px rgba(16, 24, 40, 0.05);
+  --shadow-btn: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 1px 2px rgba(16, 24, 40, 0.14);
+
+  /* Typography */
+  --sans: Inter, -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, monospace;
+
+  /* Motion & Layout */
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --nav: 58px;
+
+  /* Canvas Theme Variables (dynamically overridden per canvas theme preset) */
+  --bc-page-bg: #ffffff;
+  --bc-page-bg-image: none;
+  --bc-card-bg: #ffffff;
+  --bc-card-border: #e6e8ec;
+  --bc-card-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --bc-text-primary: #131517;
+  --bc-text-secondary: #525866;
+  --bc-text-muted: #868c98;
+  --bc-chip-bg: #f4f5f7;
+  --bc-chip-text: #525866;
+  --bc-radius: 12px;
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: calc(var(--nav) + 14px);
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink-2);
+    font: 400 14.5px/1.6 var(--sans);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "cv02" 1, "cv03" 1, "cv04" 1;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  main {
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    color: var(--ink);
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.2;
+  }
+
+  button,
+  input,
+  textarea,
+  select,
+  kbd {
+    font-variant-numeric: tabular-nums;
+  }
+
+  ::selection {
+    background: rgba(38, 109, 240, 0.16);
+    color: var(--ink);
+  }
+}
+
+/* ---------------- Architectural Rails & Crosshairs ---------------- */
+.bc-wrap {
+  width: min(92%, 1140px);
+  margin-inline: auto;
+}
+
+.bc-rail {
+  border-inline: var(--border);
+  padding-inline: 36px;
+}
+
+.bc-crosshair {
+  position: relative;
+}
+
+.bc-crosshair::before,
+.bc-crosshair::after {
+  content: "+";
+  position: absolute;
+  top: -8px;
+  font: 400 13px/1 var(--mono);
+  color: var(--ink-4);
+  pointer-events: none;
+  user-select: none;
+  z-index: 2;
+}
+
+.bc-crosshair::before {
+  left: -4.5px;
+}
+
+.bc-crosshair::after {
+  right: -4.5px;
+}
+
+/* ---------------- Subtle Architectural Animations ---------------- */
+@keyframes attioRise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes attioPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.45);
+  }
+  55% {
+    box-shadow: 0 0 0 5px rgba(22, 163, 74, 0);
+  }
+}
+
+.bc-rise {
+  animation: attioRise 480ms var(--ease) both;
+}
+
+.bc-rise-delay-1 {
+  animation: attioRise 480ms var(--ease) 60ms both;
+}
+
+.bc-rise-delay-2 {
+  animation: attioRise 480ms var(--ease) 120ms both;
+}
+
+.bc-rise-delay-3 {
+  animation: attioRise 540ms var(--ease) 170ms both;
+}
+
+.bc-live-pulse {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fit-dot);
+  animation: attioPulse 2.4s ease-out infinite;
+  flex: none;
+}
+
+/* ---------------- Hero Architectural Grid Backdrop ---------------- */
+.bc-hero-grid-bg {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(rgba(19, 21, 23, 0.11) 1px, transparent 1px),
+    linear-gradient(to right, rgba(19, 21, 23, 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(19, 21, 23, 0.025) 1px, transparent 1px);
+  background-size: 22px 22px, 88px 88px, 88px 88px;
+  mask-image: radial-gradient(ellipse 84% 76% at 50% 24%, black 18%, transparent 80%);
+}
+
+/* ---------------- Section Bands & Eyebrows ---------------- */
+.bc-band {
+  position: relative;
+  isolation: isolate;
+  border-bottom: var(--border);
+  background: var(--bg);
+}
+
+.bc-band-subtle {
+  background: var(--bg-subtle);
+}
+
+.bc-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-3);
+  font: 500 11px/1 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 12px;
+}
+
+.bc-eyebrow::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.bc-kicker {
+  display: inline-block;
+  font: 600 10.5px/1 var(--mono);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-bottom: 7px;
+}
+
+/* ---------------- Controls, Buttons & Keycaps ---------------- */
+@layer components {
+  .bc-btn-dark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: var(--r-sm);
+    background: var(--btn-dark);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    box-shadow: var(--shadow-btn);
+    transition: background-color 140ms ease, transform 140ms var(--ease);
+  }
+
+  .bc-btn-dark:hover {
+    background: var(--btn-dark-hover);
+  }
+
+  .bc-btn-dark:active,
+  .bc-btn-outline:active {
+    transform: scale(0.985);
+  }
+
+  .bc-btn-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 0 12px;
+    border-radius: var(--r-sm);
+    border: var(--border);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    box-shadow: var(--shadow-xs);
+    transition: border-color 140ms ease, background-color 140ms ease, transform 140ms var(--ease);
+  }
+
+  .bc-btn-outline:hover {
+    border-color: var(--line-strong);
+    background: var(--bg-subtle);
+  }
+}
+
+.bc-kbd {
+  font-family: var(--mono);
+  background: var(--bg);
+  border: var(--border);
+  border-radius: var(--r-xs);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  padding: 0 5px;
+  color: var(--ink-3);
+  box-shadow: 0 1px 0 var(--line);
+}
+
+.bc-monogram {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 10.5px/1 var(--mono);
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  border-radius: 6px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  flex: none;
+}
+
+.bc-pill-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.bc-pill-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.bc-pill-fit {
+  background: var(--fit-bg);
+  color: var(--fit-fg);
+  border-color: var(--fit-border);
+}
+
+.bc-pill-fit::before {
+  background: var(--fit-dot);
+}
+
+.bc-pill-accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-border);
+}
+
+.bc-pill-accent::before {
+  background: var(--accent);
+}
+
+.bc-pill-warn {
+  background: var(--reach-bg);
+  color: var(--reach-fg);
+  border-color: var(--reach-border);
+}
+
+.bc-pill-warn::before {
+  background: var(--reach-dot);
+}
+
+/* ---------------- Interactive Bento Canvas Surface ---------------- */
+.bc-canvas-theme {
+  background-color: var(--bc-page-bg);
+  background-image: var(--bc-page-bg-image);
+  color: var(--bc-text-primary);
+  transition: background-color 220ms ease, color 220ms ease;
+}
+
+.bc-card-surface {
+  background-color: var(--bc-card-bg);
+  border: 1px solid var(--bc-card-border);
+  box-shadow: var(--bc-card-shadow);
+  border-radius: var(--bc-radius, 12px);
+  transition: transform 160ms var(--ease), box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.bc-card-interactive:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+/* Bento 4-column responsive grid (74px half-row tracks for crisp density) */
+.bc-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 74px;
+  grid-auto-flow: dense;
+  gap: 12px;
+}
+
+.bc-bento-grid.is-mobile-preview {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 72px;
+  gap: 10px;
+}
+
+.bc-span-1x1 {
+  grid-column: span 1;
+  grid-row: span 2;
+}
+
+.bc-span-2x1 {
+  grid-column: span 2;
+  grid-row: span 2;
+}
+
+.bc-span-1x2 {
+  grid-column: span 1;
+  grid-row: span 4;
+}
+
+.bc-span-2x2 {
+  grid-column: span 2;
+  grid-row: span 4;
+}
+
+.bc-span-4x1 {
+  grid-column: 1 / -1;
+  grid-row: span 2;
+}
+
+.bc-span-section {
+  grid-column: 1 / -1;
+  grid-row: span 1;
+}
+
+.bc-drag-overlay {
+  cursor: grabbing !important;
+  box-shadow: var(--shadow-lg) !important;
+  transform: scale(1.02);
+}
+
+/* ---------------- Dark Carbon Invitation Banner ---------------- */
+.bc-invitation {
+  position: relative;
+  overflow: hidden;
+  padding: 46px 48px;
+  border-radius: var(--r-xl);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  background:
+    radial-gradient(ellipse 52% 130% at 88% 0%, rgba(38, 109, 240, 0.24), transparent 62%),
+    var(--bg-dark);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: var(--shadow-lg);
+}
+
+.bc-invitation-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 36px 36px;
+  mask-image: linear-gradient(105deg, transparent 24%, rgba(0, 0, 0, 0.5) 60%, rgba(0, 0, 0, 0.95) 100%);
+}
+
+/* ---------------- Responsive Rules (Zero Overflow at 1440px & 390px) ---------------- */
+@media (max-width: 960px) {
+  .bc-rail {
+    padding-inline: 20px;
+  }
+
+  .bc-invitation {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 32px 24px;
+  }
+}
+
+@media (max-width: 768px) {
+  .bc-bento-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 72px;
+    gap: 10px;
+  }
+
+  .bc-wrap {
+    width: 100%;
+  }
+
+  .bc-rail {
+    border-inline: 0;
+    padding-inline: 16px;
+  }
+
+  .bc-crosshair::before,
+  .bc-crosshair::after {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

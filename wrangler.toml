@@ -1,0 +1,13 @@
+name = "bentocraft"
+main = "src/worker.js"
+compatibility_date = "2025-11-01"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+
+# 如需开启 Cloudflare 云端发布，请先运行 `npm run kv:create` 创建 KV，
+# 再取消下方注释并填入你自己的 KV namespace id：
+# [[kv_namespaces]]
+# binding = "LINKS_KV"
+# id = "your-kv-namespace-id"
