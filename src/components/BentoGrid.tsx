@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type RefObject } from 'react';
 import {
   DndContext,
   DragOverlay,
@@ -17,35 +17,63 @@ import {
   sortableKeyboardCoordinates,
 } from '@dnd-kit/sortable';
 import { Plus } from 'lucide-react';
-import type { CardItem, CardSize } from '../types/page';
+import type {
+  CardItem,
+  CardShape,
+  CardSize,
+  CardStyleId,
+  HoverEffectId,
+  LayoutMode,
+  PreviewModalPayload,
+} from '../types/page';
 import { SortableCardShell, renderCardBody } from './SortableCardShell';
+import { FreeCanvas } from './FreeCanvas';
+import { getCardCustomBg } from './cardSurface';
 
 interface BentoGridProps {
   cards: CardItem[];
+  layoutMode: LayoutMode;
+  cardStyle: CardStyleId;
+  hoverEffect: HoverEffectId;
   isPreview: boolean;
   isMobileViewport: boolean;
   selectedCardId: string | null;
+  artboardRef?: RefObject<HTMLDivElement | null>;
+  onScaleChange?: (scale: number) => void;
   onSelectCard: (id: string | null) => void;
   onReorder: (activeId: string, overId: string) => void;
   onCycleSize: (id: string, nextSize: CardSize) => void;
+  onCommitGeometry: (id: string, rect: { x: number; y: number; w: number; h: number }) => void;
+  onTogglePin: (id: string) => void;
+  onToggleShape: (id: string, shape: CardShape) => void;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
-  onOpenAddModal: () => void;
+  onOpenAddModal?: () => void;
   onNotify: (text: string, tone?: 'default' | 'success' | 'error') => void;
+  onOpenModal?: (payload: PreviewModalPayload) => void;
 }
 
 export function BentoGrid({
   cards,
+  layoutMode,
+  cardStyle,
+  hoverEffect,
   isPreview,
   isMobileViewport,
   selectedCardId,
+  artboardRef,
+  onScaleChange,
   onSelectCard,
   onReorder,
   onCycleSize,
+  onCommitGeometry,
+  onTogglePin,
+  onToggleShape,
   onDuplicate,
   onDelete,
   onOpenAddModal,
   onNotify,
+  onOpenModal,
 }: BentoGridProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
 
@@ -60,6 +88,30 @@ export function BentoGrid({
       coordinateGetter: sortableKeyboardCoordinates,
     })
   );
+
+  if (layoutMode === 'free') {
+    return (
+      <FreeCanvas
+        cards={cards}
+        cardStyle={cardStyle}
+        hoverEffect={hoverEffect}
+        isPreview={isPreview}
+        isMobileViewport={isMobileViewport}
+        selectedCardId={selectedCardId}
+        artboardRef={artboardRef}
+        onScaleChange={onScaleChange}
+        onSelectCard={onSelectCard}
+        onCommitGeometry={onCommitGeometry}
+        onTogglePin={onTogglePin}
+        onToggleShape={onToggleShape}
+        onDuplicate={onDuplicate}
+        onDelete={onDelete}
+        onOpenAddModal={onOpenAddModal}
+        onNotify={onNotify}
+        onOpenModal={onOpenModal}
+      />
+    );
+  }
 
   const activeCard = activeId ? cards.find((c) => c.id === activeId) || null : null;
 
@@ -96,18 +148,21 @@ export function BentoGrid({
               <SortableCardShell
                 key={card.id}
                 card={card}
+                cardStyle={cardStyle}
+                hoverEffect={hoverEffect}
                 isPreview={isPreview}
                 isSelected={selectedCardId === card.id}
                 onSelect={(id) => onSelectCard(id)}
                 onCycleSize={onCycleSize}
+                onToggleShape={onToggleShape}
                 onDuplicate={onDuplicate}
                 onDelete={onDelete}
                 onNotify={onNotify}
+                onOpenModal={onOpenModal}
               />
             ))}
 
-            {/* Clean Architectural Dashed Add Tile */}
-            {!isPreview && (
+            {!isPreview && onOpenAddModal && (
               <button
                 type="button"
                 onClick={(e) => {
@@ -121,7 +176,7 @@ export function BentoGrid({
                   <Plus className="w-4 h-4" />
                 </span>
                 <span className="text-[13px] font-medium">添加新卡片模块</span>
-                <span className="text-[11.5px] opacity-70">个人名片 · 社交平台 · 任意网址</span>
+                <span className="text-[11.5px] opacity-70">图片 · 便签 · 二维码 · 留白 · 链接</span>
               </button>
             )}
           </div>
@@ -130,14 +185,14 @@ export function BentoGrid({
         <DragOverlay adjustScale={false}>
           {activeCard ? (
             <div
-              className="bc-card-surface bc-drag-overlay overflow-hidden w-full h-full min-h-[140px]"
+              className={`bc-card-surface bc-style-${cardStyle} bc-drag-overlay overflow-hidden w-full h-full min-h-[140px]`}
               style={
-                activeCard.type !== 'section' && activeCard.data.cardBg
-                  ? { backgroundColor: activeCard.data.cardBg }
+                getCardCustomBg(activeCard) && cardStyle !== 'wireframe'
+                  ? { backgroundColor: getCardCustomBg(activeCard) }
                   : undefined
               }
             >
-              {renderCardBody(activeCard, true, onNotify)}
+              {renderCardBody(activeCard, true, onNotify, onOpenModal)}
             </div>
           ) : null}
         </DragOverlay>

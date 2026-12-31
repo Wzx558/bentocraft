@@ -1,39 +1,43 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { arrayMove } from '@dnd-kit/sortable';
-import { ArrowRight } from 'lucide-react';
 import type {
   CardItem,
+  CardShape,
   CardSize,
   PageDocument,
+  PageTheme,
+  PreviewModalPayload,
   RadiusPresetId,
   ThemePresetId,
   ToastMessage,
 } from './types/page';
-import { RADIUS_PRESETS, THEME_PRESETS } from './data/themes';
+import type { AuthResponse, PlatformStatus, SiteInfo } from './types/platform';
+import { THEME_PRESETS } from './data/themes';
 import { createBlankPage, createStarterPage } from './data/starterPage';
 import { loadLocalPage, saveLocalPage } from './utils/storage';
-import { downloadStandaloneHtml } from './utils/htmlExporter';
 import {
-  fetchCloudPage,
-  fetchCloudStatus,
-  loginCloudAdmin,
-  logoutCloudAdmin,
-  publishPageToCloud,
-  type CloudStatus,
+  clampCardRect,
+  convertCardShape,
+  ensurePageDocument,
+  findOpenSpot,
+} from './utils/layout';
+import { buildCanvasThemeStyle } from './utils/canvasStyle';
+import {
+  fetchPlatformStatus,
+  fetchPublicSiteBySubdomain,
+  logoutAccount,
 } from './utils/cloudApi';
 import { SiteNav } from './components/SiteNav';
-import { StudioStage } from './components/StudioStage';
-import { CapabilitiesBento } from './components/CapabilitiesBento';
-import { CatalogMasterDetail } from './components/CatalogMasterDetail';
-import { SiteFooter } from './components/SiteFooter';
+import { FlowLauncher } from './components/FlowLauncher';
 import { WorkspacePage } from './components/workspace/WorkspacePage';
 import { BentoGrid } from './components/BentoGrid';
-import { CardInspector } from './components/CardInspector';
 import { CommandPalette } from './components/CommandPalette';
 import { AddCardModal } from './components/AddCardModal';
 import { ThemeModal } from './components/ThemeModal';
 import { PublishExportModal } from './components/PublishExportModal';
+import { AuthModal, type AuthModalMode } from './components/AuthModal';
 import { InstallAppModal } from './components/InstallAppModal';
+import { CardDetailModal } from './components/CardDetailModal';
 import { ToastStack } from './components/Toast';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -48,31 +52,54 @@ function readCurrentRoute(): AppRoute {
   return window.location.pathname.startsWith('/studio') ? 'studio' : 'home';
 }
 
-const DEFAULT_CLOUD_STATUS: CloudStatus = {
+function readPublicSiteBootstrap(): SiteInfo | null {
+  if (typeof window === 'undefined') return null;
+  return window.__BENTOCRAFT_PUBLIC_SITE__ || null;
+}
+
+function readPathSubdomain(): string | null {
+  if (typeof window === 'undefined') return null;
+  const match = window.location.pathname.match(/^\/s\/([a-z0-9-]+)\/?$/i);
+  return match ? match[1].toLowerCase() : null;
+}
+
+const DEFAULT_PLATFORM_STATUS: PlatformStatus = {
   available: false,
-  configured: false,
-  kvBound: false,
+  dbBound: false,
+  rootDomain: 'bentocraft.app',
+  cnameTarget: 'cname.bentocraft.app',
+  cfSaasEnabled: false,
   authenticated: false,
+  user: null,
+  site: null,
 };
 
 export function App() {
+  const initialPublicSite = useMemo(() => readPublicSiteBootstrap(), []);
   const [route, setRoute] = useState<AppRoute>(readCurrentRoute);
-  const [page, setPage] = useState<PageDocument>(() => loadLocalPage() || createStarterPage());
+  const [publicSite, setPublicSite] = useState<SiteInfo | null>(initialPublicSite);
+  const [page, setPage] = useState<PageDocument>(() => {
+    if (initialPublicSite?.page) {
+      return ensurePageDocument(initialPublicSite.page);
+    }
+    return loadLocalPage() || createStarterPage();
+  });
   const [history, setHistory] = useState<PageDocument[]>([]);
   const [future, setFuture] = useState<PageDocument[]>([]);
-  const [isPreview, setIsPreview] = useState(false);
-  const [isVisitorOnly, setIsVisitorOnly] = useState(false);
+  const [isVisitorOnly, setIsVisitorOnly] = useState<boolean>(Boolean(initialPublicSite));
   const [isFullscreenPreview, setIsFullscreenPreview] = useState(false);
-  const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
 
   const [commandOpen, setCommandOpen] = useState(false);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [themeModalOpen, setThemeModalOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('register');
   const [installModalOpen, setInstallModalOpen] = useState(false);
+  const [detailModal, setDetailModal] = useState<PreviewModalPayload | null>(null);
 
-  const [cloudStatus, setCloudStatus] = useState<CloudStatus>(DEFAULT_CLOUD_STATUS);
+  const [platformStatus, setPlatformStatus] = useState<PlatformStatus>(DEFAULT_PLATFORM_STATUS);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const [deferredInstall, setDeferredInstall] = useState<BeforeInstallPromptEvent | null>(null);
@@ -86,6 +113,7 @@ export function App() {
 
   const navigate = useCallback((nextRoute: AppRoute) => {
     setRoute(nextRoute);
+    setPublicSite(null);
     setIsVisitorOnly(false);
     setIsFullscreenPreview(false);
     const targetPath = nextRoute === 'studio' ? '/studio' : '/';
@@ -177,24 +205,51 @@ export function App() {
     };
   }, [notify]);
 
-  // Optional Cloudflare cloud sync discovery
+  const refreshPlatformStatus = useCallback(async () => {
+    const status = await fetchPlatformStatus();
+    setPlatformStatus(status);
+    if (status.authenticated && status.site?.page && status.site.page.cards.length > 0) {
+      const normalized = ensurePageDocument(status.site.page);
+      setPage(normalized);
+      saveLocalPage(normalized);
+    }
+  }, []);
+
+  // Multi-user platform discovery & client-side /s/:subdomain fallback
   useEffect(() => {
     let active = true;
     (async () => {
-      const [status, cloudPage] = await Promise.all([fetchCloudStatus(), fetchCloudPage()]);
+      const status = await fetchPlatformStatus();
       if (!active) return;
-      setCloudStatus(status);
-      if (cloudPage?.exists && cloudPage.page) {
-        setPage(cloudPage.page);
-        if (!status.authenticated && readCurrentRoute() === 'home') {
+      setPlatformStatus(status);
+
+      // If visiting a hydrated public subdomain/custom domain, keep displaying that public site
+      if (initialPublicSite) return;
+
+      // Client-side /s/:subdomain fallback (e.g. Vite dev or SPA navigation)
+      const pathSub = readPathSubdomain();
+      if (pathSub) {
+        const res = await fetchPublicSiteBySubdomain(pathSub);
+        if (!active) return;
+        if (res?.exists && res.site?.page) {
+          setPublicSite(res.site);
+          setPage(ensurePageDocument(res.site.page));
           setIsVisitorOnly(true);
+          return;
         }
+      }
+
+      // If logged in and user already has saved cloud cards, sync into editor
+      if (status.authenticated && status.site?.page && status.site.page.cards.length > 0) {
+        const normalized = ensurePageDocument(status.site.page);
+        setPage(normalized);
+        saveLocalPage(normalized);
       }
     })();
     return () => {
       active = false;
     };
-  }, []);
+  }, [initialPublicSite]);
 
   // Global keyboard shortcuts (⌘K, ⌘Z, ⇧⌘Z, Escape)
   useEffect(() => {
@@ -209,12 +264,21 @@ export function App() {
       }
 
       if (e.key === 'Escape') {
-        if (commandOpen) {
+        if (detailModal) {
+          setDetailModal(null);
+        } else if (commandOpen) {
           setCommandOpen(false);
-        } else if (addModalOpen || themeModalOpen || exportModalOpen || installModalOpen) {
+        } else if (
+          addModalOpen ||
+          themeModalOpen ||
+          exportModalOpen ||
+          authModalOpen ||
+          installModalOpen
+        ) {
           setAddModalOpen(false);
           setThemeModalOpen(false);
           setExportModalOpen(false);
+          setAuthModalOpen(false);
           setInstallModalOpen(false);
         } else if (isFullscreenPreview) {
           setIsFullscreenPreview(false);
@@ -243,7 +307,9 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     addModalOpen,
+    authModalOpen,
     commandOpen,
+    detailModal,
     exportModalOpen,
     handleRedo,
     handleUndo,
@@ -253,15 +319,14 @@ export function App() {
   ]);
 
   const activeTheme = THEME_PRESETS[page.theme.preset] || THEME_PRESETS.cream;
-  const activeRadius = (RADIUS_PRESETS[page.theme.radius] || RADIUS_PRESETS.rounded).value;
 
   useEffect(() => {
     if (isVisitorOnly || isFullscreenPreview) {
       document.title = page.meta.pageTitle || '我的个人主页';
     } else if (route === 'studio') {
-      document.title = `${page.meta.pageTitle || '我的个人主页'} · BentoCraft 工作台`;
+      document.title = `${page.meta.pageTitle || '我的个人主页'} · BentoCraft 画布编辑器`;
     } else {
-      document.title = 'BentoCraft · 模块化拖拽个人主页搭建器';
+      document.title = 'BentoCraft · 建站流程图工作台';
     }
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
@@ -272,23 +337,7 @@ export function App() {
     }
   }, [activeTheme.vars.pageBg, isFullscreenPreview, isVisitorOnly, page.meta.pageTitle, route]);
 
-  const themeCssVars = useMemo(
-    () =>
-      ({
-        '--bc-page-bg': activeTheme.vars.pageBg,
-        '--bc-page-bg-image': activeTheme.vars.pageBgImage,
-        '--bc-card-bg': activeTheme.vars.cardBg,
-        '--bc-card-border': activeTheme.vars.cardBorder,
-        '--bc-card-shadow': activeTheme.vars.cardShadow,
-        '--bc-text-primary': activeTheme.vars.textPrimary,
-        '--bc-text-secondary': activeTheme.vars.textSecondary,
-        '--bc-text-muted': activeTheme.vars.textMuted,
-        '--bc-chip-bg': activeTheme.vars.chipBg,
-        '--bc-chip-text': activeTheme.vars.chipText,
-        '--bc-radius': activeRadius,
-      }) as CSSProperties,
-    [activeTheme, activeRadius]
-  );
+  const themeCssVars = useMemo(() => buildCanvasThemeStyle(page.theme), [page.theme]);
 
   // Card mutations
   const handleReorder = (activeId: string, overId: string) => {
@@ -300,18 +349,33 @@ export function App() {
     });
   };
 
-  const handleInsertCardAt = (card: CardItem, index?: number) => {
+  const handleInsertCardAt = (
+    card: CardItem,
+    indexOrDrop?: number | { x: number; y: number }
+  ) => {
+    let insertedId = card.id;
     commitPage((prev) => {
+      const w = card.w ?? 260;
+      const h = card.h ?? 160;
+      const shape = card.shape || 'rect';
+      const spot =
+        indexOrDrop && typeof indexOrDrop === 'object'
+          ? clampCardRect(indexOrDrop.x, indexOrDrop.y, w, h, shape)
+          : (() => {
+              const open = findOpenSpot(prev.cards, w, h);
+              return clampCardRect(open.x, open.y, w, h, shape);
+            })();
+      const placed = { ...card, ...spot } as CardItem;
+      insertedId = placed.id;
       const nextCards = [...prev.cards];
-      if (typeof index === 'number' && index >= 0 && index <= nextCards.length) {
-        nextCards.splice(index, 0, card);
+      if (typeof indexOrDrop === 'number' && indexOrDrop >= 0 && indexOrDrop <= nextCards.length) {
+        nextCards.splice(indexOrDrop, 0, placed);
       } else {
-        nextCards.push(card);
+        nextCards.push(placed);
       }
       return { ...prev, cards: nextCards };
     });
-    setIsPreview(false);
-    setSelectedCardId(card.id);
+    setSelectedCardId(insertedId);
     notify('已加入画布，右侧可直接编辑属性', 'success');
   };
 
@@ -330,17 +394,58 @@ export function App() {
     commitPage((prev) => ({
       ...prev,
       cards: prev.cards.map((c) => {
-        if (c.id !== id || c.type === 'section') return c;
-        return { ...c, size: nextSize };
+        if (c.id !== id) return c;
+        return { ...c, size: nextSize } as CardItem;
       }),
+    }));
+  };
+
+  const handleCommitGeometry = (
+    id: string,
+    rect: { x: number; y: number; w: number; h: number }
+  ) => {
+    commitPage((prev) => ({
+      ...prev,
+      cards: prev.cards.map((c) => {
+        if (c.id !== id) return c;
+        const clamped = clampCardRect(rect.x, rect.y, rect.w, rect.h, c.shape || 'rect');
+        return { ...c, ...clamped };
+      }),
+    }));
+  };
+
+  const handleTogglePin = (id: string) => {
+    const target = page.cards.find((c) => c.id === id);
+    if (!target) return;
+    const nextPinned = !target.pinned;
+    commitPage((prev) => ({
+      ...prev,
+      cards: prev.cards.map((c) => (c.id === id ? { ...c, pinned: nextPinned } : c)),
+    }));
+    notify(nextPinned ? '已固定位置，防误拖' : '已解除固定，可自由拖动');
+  };
+
+  const handleToggleShape = (id: string, shape: CardShape) => {
+    commitPage((prev) => ({
+      ...prev,
+      cards: prev.cards.map((c) => (c.id === id ? convertCardShape(c, shape) : c)),
     }));
   };
 
   const handleDuplicate = (id: string) => {
     const target = page.cards.find((c) => c.id === id);
     if (!target) return;
+    const offset = clampCardRect(
+      (target.x ?? 32) + 28,
+      (target.y ?? 32) + 28,
+      target.w ?? 260,
+      target.h ?? 160,
+      target.shape || 'rect'
+    );
     const copy: CardItem = {
       ...structuredClone(target),
+      ...offset,
+      pinned: false,
       id: `${target.type}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
     };
     commitPage((prev) => {
@@ -372,7 +477,20 @@ export function App() {
   };
 
   const handleChangeTheme = (preset: ThemePresetId, radius: RadiusPresetId) => {
-    commitPage((prev) => ({ ...prev, theme: { preset, radius } }));
+    commitPage((prev) => ({ ...prev, theme: { ...prev.theme, preset, radius } }));
+  };
+
+  const handlePatchTheme = (partial: Partial<PageTheme>) => {
+    commitPage((prev) => ({
+      ...prev,
+      theme: {
+        ...prev.theme,
+        ...partial,
+        canvasBg: partial.canvasBg
+          ? { ...(prev.theme.canvasBg || {}), ...partial.canvasBg }
+          : prev.theme.canvasBg,
+      },
+    }));
   };
 
   const handleChangeMeta = (meta: PageDocument['meta']) => {
@@ -389,38 +507,67 @@ export function App() {
     }
   };
 
-  const handleCloudLogin = async (password: string) => {
-    try {
-      await loginCloudAdmin(password, true);
-      setCloudStatus((prev) => ({ ...prev, authenticated: true }));
-      setIsVisitorOnly(false);
-      notify('验证通过，已解锁云端发布权限', 'success');
-    } catch (err) {
-      notify(err instanceof Error ? err.message : '登录失败', 'error');
+  const handleOpenAuth = useCallback((mode: AuthModalMode) => {
+    setAuthModalMode(mode);
+    setAuthModalOpen(true);
+  }, []);
+
+  const handleAuthenticated = useCallback(
+    (result: AuthResponse, isNewUser: boolean) => {
+      setPlatformStatus((prev) => ({
+        ...prev,
+        available: true,
+        dbBound: true,
+        authenticated: true,
+        user: result.user,
+        site: result.site,
+      }));
+
+      if (!isNewUser && result.site?.page && result.site.page.cards.length > 0) {
+        const normalized = ensurePageDocument(result.site.page);
+        setPage(normalized);
+        saveLocalPage(normalized);
+      }
+
+      if (isNewUser) {
+        const subHost = result.site.urls.subdomainHost;
+        if (result.fallbackReason === 'taken') {
+          notify(`注册成功！目标域名已被占用，已自动分配随机数字域名 ${subHost}`, 'success');
+        } else if (result.fallbackReason === 'empty' || result.fallbackReason === 'invalid') {
+          notify(`注册成功！已为你生成专属随机数字域名 ${subHost}`, 'success');
+        } else {
+          notify(`注册成功！你的专属子域名 ${subHost} 已就绪`, 'success');
+        }
+        setExportModalOpen(true);
+      } else {
+        notify(`欢迎回来，${result.user.displayName}`, 'success');
+      }
+    },
+    [notify]
+  );
+
+  const handleLogout = useCallback(async () => {
+    await logoutAccount();
+    setPlatformStatus((prev) => ({
+      ...prev,
+      authenticated: false,
+      user: null,
+      site: null,
+    }));
+    notify('已退出登录');
+  }, [notify]);
+
+  const handleSiteUpdated = useCallback((site: SiteInfo) => {
+    setPlatformStatus((prev) => ({
+      ...prev,
+      site,
+    }));
+    if (site.page) {
+      const normalized = ensurePageDocument(site.page);
+      setPage(normalized);
+      saveLocalPage(normalized);
     }
-  };
-
-  const handleCloudLogout = async () => {
-    await logoutCloudAdmin();
-    setCloudStatus((prev) => ({ ...prev, authenticated: false }));
-    notify('已退出站长登录');
-  };
-
-  const handleCloudPublish = async () => {
-    try {
-      const saved = await publishPageToCloud(page);
-      setPage(saved);
-      saveLocalPage(saved);
-      notify('已发布到云端公开主页', 'success');
-    } catch (err) {
-      notify(err instanceof Error ? err.message : '发布失败', 'error');
-    }
-  };
-
-  const selectedCardHome =
-    route === 'home' && !isPreview && !isVisitorOnly && !isFullscreenPreview && selectedCardId
-      ? page.cards.find((c) => c.id === selectedCardId) || null
-      : null;
+  }, []);
 
   const sharedModals = (
     <>
@@ -449,7 +596,7 @@ export function App() {
         open={themeModalOpen}
         page={page}
         onClose={() => setThemeModalOpen(false)}
-        onChangeTheme={handleChangeTheme}
+        onPatchTheme={handlePatchTheme}
         onChangeMeta={handleChangeMeta}
         onLoadStarter={() => {
           commitPage(() => createStarterPage());
@@ -461,21 +608,34 @@ export function App() {
           setSelectedCardId(null);
           notify('已清空画布，可以自由搭建了');
         }}
+        onNotify={notify}
       />
 
       <PublishExportModal
         open={exportModalOpen}
         page={page}
-        cloudStatus={cloudStatus}
+        platformStatus={platformStatus}
         onClose={() => setExportModalOpen(false)}
+        onOpenAuth={(mode) => {
+          setExportModalOpen(false);
+          handleOpenAuth(mode);
+        }}
+        onLogout={handleLogout}
+        onSiteUpdated={handleSiteUpdated}
         onImportPage={(imported) => {
-          commitPage(() => imported);
+          commitPage(() => ensurePageDocument(imported));
           setSelectedCardId(null);
         }}
-        onCloudLogin={handleCloudLogin}
-        onCloudLogout={handleCloudLogout}
-        onCloudPublish={handleCloudPublish}
         onNotify={notify}
+      />
+
+      <AuthModal
+        open={authModalOpen}
+        initialMode={authModalMode}
+        rootDomain={platformStatus.rootDomain}
+        currentPage={page}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={handleAuthenticated}
       />
 
       <InstallAppModal
@@ -486,6 +646,12 @@ export function App() {
         onTriggerInstall={handleTriggerInstall}
       />
 
+      <CardDetailModal
+        payload={detailModal}
+        onClose={() => setDetailModal(null)}
+        onNotify={notify}
+      />
+
       <ToastStack toasts={toasts} />
     </>
   );
@@ -493,22 +659,19 @@ export function App() {
   // 1. Clean Fullscreen Visitor / Published Homepage Mode
   if (isVisitorOnly || isFullscreenPreview) {
     return (
-      <div
-        className="bc-canvas-theme min-h-screen py-10 sm:py-14 px-4"
-        style={{
-          ...themeCssVars,
-          backgroundSize: page.theme.preset === 'cream' ? '18px 18px' : undefined,
-        }}
-      >
+      <div className="bc-canvas-theme min-h-screen pt-20 pb-14 px-4" style={themeCssVars}>
         <SiteNav
           cardCount={page.cards.length}
           isVisitorOnly={isVisitorOnly}
           isFullscreenPreview={isFullscreenPreview}
           isStandalonePwa={isStandalonePwa}
+          platformStatus={platformStatus}
+          publicSite={publicSite}
           onEnterWorkspace={() => navigate('studio')}
           onOpenCommand={() => setCommandOpen(true)}
           onOpenExport={() => setExportModalOpen(true)}
           onOpenInstall={() => setInstallModalOpen(true)}
+          onOpenAuth={handleOpenAuth}
           onExitVisitorMode={() => {
             if (isVisitorOnly) {
               navigate('studio');
@@ -517,19 +680,25 @@ export function App() {
             }
           }}
         />
-        <main className="max-w-[980px] mx-auto sm:border-x sm:border-[var(--bc-card-border)] sm:px-7">
+        <main className="max-w-[992px] mx-auto sm:px-4">
           <BentoGrid
             cards={page.cards}
+            layoutMode={page.theme.layoutMode || 'grid'}
+            cardStyle={page.theme.cardStyle || 'solid'}
+            hoverEffect={page.theme.hoverEffect || 'lift'}
             isPreview={true}
             isMobileViewport={false}
             selectedCardId={null}
             onSelectCard={() => {}}
             onReorder={() => {}}
             onCycleSize={() => {}}
+            onCommitGeometry={() => {}}
+            onTogglePin={() => {}}
+            onToggleShape={() => {}}
             onDuplicate={() => {}}
             onDelete={() => {}}
-            onOpenAddModal={() => {}}
             onNotify={notify}
+            onOpenModal={setDetailModal}
           />
           {page.meta.footerText && (
             <footer
@@ -556,16 +725,21 @@ export function App() {
           canUndo={history.length > 0}
           canRedo={future.length > 0}
           isStandalonePwa={isStandalonePwa}
+          platformStatus={platformStatus}
           onBackHome={() => navigate('home')}
+          onOpenAuth={handleOpenAuth}
           onSelectCard={setSelectedCardId}
           onReorderCards={handleReorder}
           onInsertCardAt={handleInsertCardAt}
           onUpdateCard={handleUpdateCard}
           onCycleCardSize={handleCycleSize}
+          onCommitGeometry={handleCommitGeometry}
+          onTogglePin={handleTogglePin}
+          onToggleShape={handleToggleShape}
           onDuplicateCard={handleDuplicate}
           onDeleteCard={handleDelete}
           onMoveCardByDelta={handleMoveCardByDelta}
-          onChangeTheme={handleChangeTheme}
+          onPatchTheme={handlePatchTheme}
           onChangeMeta={handleChangeMeta}
           onLoadStarter={() => {
             commitPage(() => createStarterPage());
@@ -587,157 +761,34 @@ export function App() {
           onOpenExport={() => setExportModalOpen(true)}
           onOpenInstall={() => setInstallModalOpen(true)}
           onNotify={notify}
+          onOpenModal={setDetailModal}
         />
         {sharedModals}
       </>
     );
   }
 
-  // 3. Product Landing Page (/)
+  // 3. Desktop Flowchart-Guided Main App Entry (/)
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--ink-2)]">
-      <SiteNav
-        cardCount={page.cards.length}
-        isVisitorOnly={false}
-        isFullscreenPreview={false}
-        isStandalonePwa={isStandalonePwa}
+    <>
+      <FlowLauncher
+        page={page}
+        platformStatus={platformStatus}
         onEnterWorkspace={() => navigate('studio')}
+        onEnterFullscreenPreview={() => {
+          setSelectedCardId(null);
+          setIsFullscreenPreview(true);
+        }}
+        onOpenAuth={handleOpenAuth}
+        onLogout={handleLogout}
+        onSiteUpdated={handleSiteUpdated}
+        onRefreshPlatform={refreshPlatformStatus}
         onOpenCommand={() => setCommandOpen(true)}
-        onOpenExport={() => setExportModalOpen(true)}
-        onOpenInstall={() => setInstallModalOpen(true)}
-        onExitVisitorMode={() => {}}
-      />
-
-      <main className="flex-1">
-        {/* 1. Centered Attio Declaration Hero + Interactive Live Preview */}
-        <StudioStage
-          page={page}
-          themeCssVars={themeCssVars}
-          isPreview={isPreview}
-          isMobileViewport={isMobileViewport}
-          selectedCardId={selectedCardId}
-          canUndo={history.length > 0}
-          onTogglePreview={(next) => {
-            setIsPreview(next);
-            if (next) setSelectedCardId(null);
-          }}
-          onToggleMobileViewport={() => setIsMobileViewport((v) => !v)}
-          onEnterWorkspace={() => navigate('studio')}
-          onEnterFullscreenPreview={() => {
-            setSelectedCardId(null);
-            setIsFullscreenPreview(true);
-          }}
-          onSelectCard={setSelectedCardId}
-          onReorder={handleReorder}
-          onCycleSize={handleCycleSize}
-          onDuplicate={handleDuplicate}
-          onDelete={handleDelete}
-          onAddCard={handleAddCard}
-          onUndo={handleUndo}
-          onOpenAddModal={() => setAddModalOpen(true)}
-          onOpenThemeModal={() => setThemeModalOpen(true)}
-          onOpenExportModal={() => setExportModalOpen(true)}
-          onOpenCommand={() => setCommandOpen(true)}
-          onNotify={notify}
-        />
-
-        {/* 2. Asymmetric 7:5 + 5:7 Interactive Capabilities Bento Matrix */}
-        <CapabilitiesBento
-          page={page}
-          onChangeTheme={handleChangeTheme}
-          onAddCard={handleAddCard}
-          onLoadStarter={() => {
-            commitPage(() => createStarterPage());
-            setSelectedCardId(null);
-            notify('已载入示范主页模板', 'success');
-          }}
-          onResetBlank={() => {
-            commitPage(() => createBlankPage());
-            setSelectedCardId(null);
-            notify('已清空画布，可以自由搭建了');
-          }}
-          onOpenExport={() => setExportModalOpen(true)}
-          onOpenInstall={() => setInstallModalOpen(true)}
-          onNotify={notify}
-        />
-
-        {/* 3. Master-Detail 14-Platform Preset Directory */}
-        <CatalogMasterDetail
-          onAddCardAndOpenWorkspace={(card) => {
-            handleInsertCardAt(card);
-            navigate('studio');
-          }}
-          onEnterWorkspace={() => navigate('studio')}
-          onNotify={notify}
-        />
-
-        {/* 4. Dark Carbon Architectural Invitation Banner */}
-        <section className="bc-band bc-band-subtle">
-          <div className="bc-wrap bc-rail bc-crosshair py-14 sm:py-[68px]">
-            <div className="bc-invitation">
-              <div className="bc-invitation-grid" aria-hidden="true" />
-              <div className="relative z-10 max-w-[540px]">
-                <div
-                  className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#7ea8ff] mb-3"
-                  style={{ fontFamily: 'var(--mono)' }}
-                >
-                  OPEN SOURCE · ZERO CODE HOMEPAGE
-                </div>
-                <h2 className="text-[clamp(22px,2.5vw,31px)] font-semibold leading-[1.22] tracking-[-0.03em] text-white">
-                  打开工作台，像搭积木一样拼出你的主页
-                </h2>
-                <p className="mt-2.5 text-[14.5px] leading-[1.6] text-[#a6adb9]">
-                  左侧分类卡片库即拖即用，右侧实时画布与属性面板所见即所得。完成后一键导出独立 HTML 或安装 PWA App。
-                </p>
-              </div>
-              <div className="relative z-10 flex items-center gap-3 flex-wrap shrink-0">
-                <a
-                  href="/studio"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    navigate('studio');
-                  }}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-5 rounded-[8px] bg-white hover:bg-[#f0f2f5] text-[var(--ink)] text-[13.5px] font-semibold shadow-[0_2px_8px_rgba(0,0,0,0.25)] transition cursor-pointer"
-                >
-                  <span>进入独立工作台</span>
-                  <ArrowRight className="w-4 h-4" />
-                </a>
-                <button
-                  type="button"
-                  onClick={() => {
-                    downloadStandaloneHtml(page);
-                    notify('独立网页文件已下载', 'success');
-                  }}
-                  className="inline-flex items-center justify-center min-h-[42px] px-4 rounded-[8px] text-[13.5px] font-medium text-[#e4e7ec] hover:text-white border border-white/20 hover:border-white/40 bg-white/5 hover:bg-white/10 transition cursor-pointer"
-                >
-                  直接导出示例网页 (.html)
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-      </main>
-
-      <SiteFooter
-        onEnterWorkspace={() => navigate('studio')}
-        onAddCard={handleAddCard}
-        onOpenExport={() => setExportModalOpen(true)}
-        onOpenInstall={() => setInstallModalOpen(true)}
-        onOpenCommand={() => setCommandOpen(true)}
-      />
-
-      {/* Slide-Over Card Inspector on Home Preview */}
-      <CardInspector
-        card={selectedCardHome}
-        onClose={() => setSelectedCardId(null)}
-        onUpdateCard={handleUpdateCard}
-        onDuplicate={handleDuplicate}
-        onDelete={handleDelete}
+        onOpenExportModal={() => setExportModalOpen(true)}
         onNotify={notify}
       />
-
       {sharedModals}
-    </div>
+    </>
   );
 }
 

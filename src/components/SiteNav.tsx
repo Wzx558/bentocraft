@@ -1,15 +1,20 @@
 import { useEffect, useState } from 'react';
-import { Search, Menu, X, Download, Pencil } from 'lucide-react';
+import { Search, Menu, X, Download, Pencil, Globe, UserCircle2, Sparkles } from 'lucide-react';
+import type { PlatformStatus, SiteInfo } from '../types/platform';
+import type { AuthModalMode } from './AuthModal';
 
 interface SiteNavProps {
   cardCount: number;
   isVisitorOnly: boolean;
   isFullscreenPreview: boolean;
   isStandalonePwa: boolean;
+  platformStatus: PlatformStatus;
+  publicSite: SiteInfo | null;
   onEnterWorkspace: () => void;
   onOpenCommand: () => void;
   onOpenExport: () => void;
   onOpenInstall: () => void;
+  onOpenAuth: (mode: AuthModalMode) => void;
   onExitVisitorMode: () => void;
 }
 
@@ -18,10 +23,13 @@ export function SiteNav({
   isVisitorOnly,
   isFullscreenPreview,
   isStandalonePwa,
+  platformStatus,
+  publicSite,
   onEnterWorkspace,
   onOpenCommand,
   onOpenExport,
   onOpenInstall,
+  onOpenAuth,
   onExitVisitorMode,
 }: SiteNavProps) {
   const [scrolled, setScrolled] = useState(false);
@@ -33,11 +41,19 @@ export function SiteNav({
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  // When visiting a published Cloudflare homepage or fullscreen preview, stay ultra-minimal
+  // When visiting a published user homepage or fullscreen preview, stay ultra-minimal
   if (isVisitorOnly || isFullscreenPreview) {
+    const isOwner = Boolean(
+      publicSite && platformStatus.site && publicSite.id === platformStatus.site.id
+    );
+    const mainAppHref =
+      typeof window !== 'undefined' && window.location.hostname.endsWith('.localhost')
+        ? `http://localhost${window.location.port ? `:${window.location.port}` : ''}`
+        : `https://${platformStatus.rootDomain || 'bentocraft.app'}`;
+
     return (
       <div className="fixed bottom-4 right-4 z-40 flex items-center gap-2">
-        {!isStandalonePwa && (
+        {!isStandalonePwa && isFullscreenPreview && (
           <button
             type="button"
             onClick={onOpenInstall}
@@ -47,14 +63,33 @@ export function SiteNav({
             <span>安装 App</span>
           </button>
         )}
-        <button
-          type="button"
-          onClick={onExitVisitorMode}
-          className="bc-btn-dark shadow-md"
-        >
-          <Pencil className="w-3.5 h-3.5" />
-          <span>{isFullscreenPreview ? '返回工作台编辑' : '编辑此主页'}</span>
-        </button>
+        {isFullscreenPreview ? (
+          <button
+            type="button"
+            onClick={onExitVisitorMode}
+            className="bc-btn-dark shadow-md cursor-pointer"
+          >
+            <Pencil className="w-3.5 h-3.5" />
+            <span>返回工作台编辑</span>
+          </button>
+        ) : isOwner ? (
+          <button
+            type="button"
+            onClick={onExitVisitorMode}
+            className="bc-btn-dark shadow-md cursor-pointer"
+          >
+            <Pencil className="w-3.5 h-3.5" />
+            <span>编辑我的主页</span>
+          </button>
+        ) : (
+          <a
+            href={mainAppHref}
+            className="inline-flex items-center gap-1.5 h-[32px] px-3 rounded-full bg-white/90 hover:bg-white border border-[var(--line)] text-[12px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)] shadow-sm backdrop-blur-md transition"
+          >
+            <Sparkles className="w-3 h-3 text-[var(--accent)]" />
+            <span>用 BentoCraft 免费建站</span>
+          </a>
+        )}
       </div>
     );
   }
@@ -139,11 +174,37 @@ export function SiteNav({
             <kbd className="bc-kbd">⌘K</kbd>
           </button>
 
+          {platformStatus.authenticated && platformStatus.user ? (
+            <button
+              type="button"
+              onClick={onOpenExport}
+              className="hidden sm:inline-flex items-center gap-1.5 h-[33px] px-3 rounded-[8px] border border-[var(--line)] hover:border-[var(--line-strong)] bg-[var(--bg)] hover:bg-[var(--bg-subtle)] text-[12.5px] font-medium text-[var(--ink)] shadow-[var(--shadow-xs)] transition cursor-pointer max-w-[200px]"
+            >
+              <Globe className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+              <span className="truncate" style={{ fontFamily: 'var(--mono)' }}>
+                {platformStatus.site?.customDomain && platformStatus.site.customDomainStatus === 'active'
+                  ? platformStatus.site.customDomain
+                  : platformStatus.site
+                    ? `${platformStatus.site.subdomain}.${platformStatus.rootDomain}`
+                    : platformStatus.user.displayName}
+              </span>
+            </button>
+          ) : platformStatus.available && platformStatus.dbBound ? (
+            <button
+              type="button"
+              onClick={() => onOpenAuth('login')}
+              className="hidden sm:inline-flex items-center gap-1.5 h-[33px] px-3 rounded-[8px] border border-[var(--line)] hover:border-[var(--line-strong)] bg-[var(--bg)] hover:bg-[var(--bg-subtle)] text-[12.5px] font-medium text-[var(--ink)] shadow-[var(--shadow-xs)] transition cursor-pointer"
+            >
+              <UserCircle2 className="w-3.5 h-3.5 text-[var(--ink-3)]" />
+              <span>登录 / 注册</span>
+            </button>
+          ) : null}
+
           {!isStandalonePwa && (
             <button
               type="button"
               onClick={onOpenInstall}
-              className="hidden lg:inline-flex items-center gap-1.5 h-[33px] px-3 rounded-[8px] border border-[var(--line)] hover:border-[var(--line-strong)] bg-[var(--bg)] hover:bg-[var(--bg-subtle)] text-[12.5px] font-medium text-[var(--ink)] shadow-[var(--shadow-xs)] transition cursor-pointer"
+              className="hidden xl:inline-flex items-center gap-1.5 h-[33px] px-3 rounded-[8px] border border-[var(--line)] hover:border-[var(--line-strong)] bg-[var(--bg)] hover:bg-[var(--bg-subtle)] text-[12.5px] font-medium text-[var(--ink)] shadow-[var(--shadow-xs)] transition cursor-pointer"
             >
               安装 App
             </button>
@@ -200,6 +261,18 @@ export function SiteNav({
           >
             预设卡片库
           </a>
+          {platformStatus.available && platformStatus.dbBound && !platformStatus.authenticated && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                onOpenAuth('register');
+              }}
+              className="px-3 py-2 rounded-[7px] text-left text-[13.5px] font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)] cursor-pointer"
+            >
+              免费注册 / 登录账号
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -208,7 +281,7 @@ export function SiteNav({
             }}
             className="px-3 py-2 rounded-[7px] text-left text-[13.5px] font-medium text-[var(--ink-2)] hover:bg-[var(--bg-subtle)] cursor-pointer"
           >
-            导出独立网页 / 云端发布
+            发布上线 / 域名管理 / 导出 HTML
           </button>
           {!isStandalonePwa && (
             <button

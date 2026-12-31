@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 import {
   DndContext,
   DragOverlay,
@@ -27,11 +27,13 @@ import {
   Eye,
   Undo2,
   Redo2,
-  Download,
+  Globe,
+  UserCircle2,
   Search,
   Maximize2,
   Plus,
   LayoutGrid,
+  Move,
   Layers,
   Palette,
   SlidersHorizontal,
@@ -40,14 +42,19 @@ import {
 } from 'lucide-react';
 import type {
   CardItem,
+  CardShape,
   CardSize,
   PageDocument,
-  RadiusPresetId,
-  ThemePresetId,
+  PageTheme,
+  PreviewModalPayload,
 } from '../../types/page';
+import type { PlatformStatus } from '../../types/platform';
+import type { AuthModalMode } from '../AuthModal';
 import { findLibraryTemplate, type LibraryTemplateItem } from '../../data/cardLibrary';
-import { THEME_PRESETS } from '../../data/themes';
+import { CARD_STYLES, THEME_PRESETS } from '../../data/themes';
 import { SortableCardShell, renderCardBody } from '../SortableCardShell';
+import { FreeCanvas } from '../FreeCanvas';
+import { getCardCustomBg } from '../cardSurface';
 import { WorkspaceLeftSidebar, type LeftSidebarTab } from './WorkspaceLeftSidebar';
 import { WorkspaceInspectorPanel } from './WorkspaceInspectorPanel';
 
@@ -58,16 +65,24 @@ interface WorkspacePageProps {
   canUndo: boolean;
   canRedo: boolean;
   isStandalonePwa: boolean;
+  platformStatus: PlatformStatus;
   onBackHome: () => void;
+  onOpenAuth: (mode: AuthModalMode) => void;
   onSelectCard: (id: string | null) => void;
   onReorderCards: (activeId: string, overId: string) => void;
-  onInsertCardAt: (card: CardItem, index?: number) => void;
+  onInsertCardAt: (
+    card: CardItem,
+    indexOrDrop?: number | { x: number; y: number }
+  ) => void;
   onUpdateCard: (next: CardItem) => void;
   onCycleCardSize: (id: string, nextSize: CardSize) => void;
+  onCommitGeometry: (id: string, rect: { x: number; y: number; w: number; h: number }) => void;
+  onTogglePin: (id: string) => void;
+  onToggleShape: (id: string, shape: CardShape) => void;
   onDuplicateCard: (id: string) => void;
   onDeleteCard: (id: string) => void;
   onMoveCardByDelta: (id: string, dir: -1 | 1) => void;
-  onChangeTheme: (preset: ThemePresetId, radius: RadiusPresetId) => void;
+  onPatchTheme: (partial: Partial<PageTheme>) => void;
   onChangeMeta: (meta: PageDocument['meta']) => void;
   onLoadStarter: () => void;
   onResetBlank: () => void;
@@ -78,6 +93,7 @@ interface WorkspacePageProps {
   onOpenExport: () => void;
   onOpenInstall: () => void;
   onNotify: (text: string, tone?: 'default' | 'success' | 'error') => void;
+  onOpenModal: (payload: PreviewModalPayload) => void;
 }
 
 const CANVAS_DROP_ID = 'workspace-canvas-dropzone';
@@ -85,7 +101,6 @@ const CANVAS_DROP_ID = 'workspace-canvas-dropzone';
 const studioCollisionDetection: CollisionDetection = (args) => {
   const pointerHits = pointerWithin(args);
   if (pointerHits.length > 0) {
-    // Prefer hitting a specific card inside the canvas over the outer dropzone container
     const specific = pointerHits.filter((c) => c.id !== CANVAS_DROP_ID);
     return specific.length > 0 ? specific : pointerHits;
   }
@@ -95,16 +110,16 @@ const studioCollisionDetection: CollisionDetection = (args) => {
 function DroppableCanvasArtboard({
   children,
   themeCssVars,
-  isCreamTheme,
   isDraggingLibraryItem,
   isMobileViewport,
+  isFreeMode,
   onClearSelection,
 }: {
   children: React.ReactNode;
   themeCssVars: CSSProperties;
-  isCreamTheme: boolean;
   isDraggingLibraryItem: boolean;
   isMobileViewport: boolean;
+  isFreeMode: boolean;
   onClearSelection: () => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: CANVAS_DROP_ID });
@@ -113,8 +128,12 @@ function DroppableCanvasArtboard({
     <div
       ref={setNodeRef}
       onClick={onClearSelection}
-      className={`bc-canvas-theme mx-auto w-full rounded-[14px] border transition-all duration-200 shadow-[var(--shadow-md)] min-h-[540px] p-4 sm:p-6 ${
-        isMobileViewport ? 'max-w-[390px]' : 'max-w-[920px]'
+      className={`bc-canvas-theme mx-auto w-full rounded-[14px] border transition-all duration-200 shadow-[var(--shadow-md)] min-h-[560px] p-4 sm:p-6 ${
+        isMobileViewport
+          ? 'max-w-[420px]'
+          : isFreeMode
+            ? 'max-w-[1008px]'
+            : 'max-w-[920px]'
       } ${
         isDraggingLibraryItem && isOver
           ? 'border-[var(--accent)] ring-4 ring-[var(--accent-soft)]'
@@ -122,10 +141,7 @@ function DroppableCanvasArtboard({
             ? 'border-dashed border-[var(--accent-border)]'
             : 'border-[var(--line)]'
       }`}
-      style={{
-        ...themeCssVars,
-        backgroundSize: isCreamTheme ? '18px 18px' : undefined,
-      }}
+      style={themeCssVars}
     >
       {children}
     </div>
@@ -139,16 +155,21 @@ export function WorkspacePage({
   canUndo,
   canRedo,
   isStandalonePwa,
+  platformStatus,
   onBackHome,
+  onOpenAuth,
   onSelectCard,
   onReorderCards,
   onInsertCardAt,
   onUpdateCard,
   onCycleCardSize,
+  onCommitGeometry,
+  onTogglePin,
+  onToggleShape,
   onDuplicateCard,
   onDeleteCard,
   onMoveCardByDelta,
-  onChangeTheme,
+  onPatchTheme,
   onChangeMeta,
   onLoadStarter,
   onResetBlank,
@@ -159,6 +180,7 @@ export function WorkspacePage({
   onOpenExport,
   onOpenInstall,
   onNotify,
+  onOpenModal,
 }: WorkspacePageProps) {
   const [leftTab, setLeftTab] = useState<LeftSidebarTab>('library');
   const [isPreview, setIsPreview] = useState(false);
@@ -167,6 +189,14 @@ export function WorkspacePage({
 
   const [draggedCardId, setDraggedCardId] = useState<string | null>(null);
   const [draggedTemplate, setDraggedTemplate] = useState<LibraryTemplateItem | null>(null);
+
+  const artboardRef = useRef<HTMLDivElement | null>(null);
+  const canvasScaleRef = useRef(1);
+
+  const layoutMode = page.theme.layoutMode || 'grid';
+  const cardStyle = page.theme.cardStyle || 'solid';
+  const hoverEffect = page.theme.hoverEffect || 'lift';
+  const activeStyleLabel = CARD_STYLES.find((s) => s.id === cardStyle)?.label || '经典实底';
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -216,7 +246,22 @@ export function WorkspacePage({
       const tpl = findLibraryTemplate(data.templateId);
       if (!tpl) return;
       const newCard = tpl.create();
-      if (over.id === CANVAS_DROP_ID) {
+
+      if (layoutMode === 'free') {
+        const translated = active.rect.current.translated;
+        const boardEl = artboardRef.current;
+        const scale = canvasScaleRef.current || 1;
+        if (translated && boardEl) {
+          const boardRect = boardEl.getBoundingClientRect();
+          const centerX = translated.left + translated.width / 2;
+          const centerY = translated.top + translated.height / 2;
+          const dropX = (centerX - boardRect.left) / scale - (newCard.w ?? 260) / 2;
+          const dropY = (centerY - boardRect.top) / scale - (newCard.h ?? 150) / 2;
+          onInsertCardAt(newCard, { x: dropX, y: dropY });
+        } else {
+          onInsertCardAt(newCard);
+        }
+      } else if (over.id === CANVAS_DROP_ID) {
         onInsertCardAt(newCard);
       } else {
         const targetIndex = page.cards.findIndex((c) => c.id === String(over.id));
@@ -226,22 +271,22 @@ export function WorkspacePage({
       return;
     }
 
-    // Case 2: Reordering existing cards inside Canvas
-    if (over.id !== CANVAS_DROP_ID && active.id !== over.id) {
+    // Case 2: Reordering existing cards inside Grid Canvas
+    if (layoutMode === 'grid' && over.id !== CANVAS_DROP_ID && active.id !== over.id) {
       onReorderCards(String(active.id), String(over.id));
     }
   };
 
-  const handleSelectCanvasCard = (id: string) => {
+  const handleSelectCanvasCard = (id: string | null) => {
     onSelectCard(id);
-    if (typeof window !== 'undefined' && window.innerWidth < 1280) {
+    if (id && typeof window !== 'undefined' && window.innerWidth < 1280) {
       setMobileSheet('inspector');
     }
   };
 
   return (
     <div className="h-[100dvh] flex flex-col bg-[#f5f6f8] text-[var(--ink)] overflow-hidden">
-      {/* 1. Top Studio Header (52px, crisp hairline) */}
+      {/* 1. Top Studio Header */}
       <header className="h-[52px] shrink-0 bg-[var(--bg)] border-b border-[var(--line)] px-3 sm:px-4 flex items-center justify-between gap-2 z-30">
         {/* Left: Back Home + Brand + Inline Editable Title */}
         <div className="flex items-center gap-2 min-w-0">
@@ -252,7 +297,7 @@ export function WorkspacePage({
             className="inline-flex items-center gap-1.5 h-[30px] px-2 rounded-[7px] text-[12.5px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)] hover:bg-[var(--bg-muted)] transition cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">首页</span>
+            <span className="hidden sm:inline">返回流程图</span>
           </button>
 
           <span className="h-4 w-px bg-[var(--line)] shrink-0" aria-hidden="true" />
@@ -272,11 +317,11 @@ export function WorkspacePage({
             maxLength={50}
             onChange={(e) => onChangeMeta({ ...page.meta, pageTitle: e.target.value })}
             aria-label="编辑主页名称"
-            className="w-[120px] sm:w-[190px] h-[30px] px-2 rounded-[6px] text-[13px] font-semibold text-[var(--ink)] bg-transparent hover:bg-[var(--bg-subtle)] focus:bg-[var(--bg)] border border-transparent focus:border-[var(--accent)] focus:outline-none truncate transition"
+            className="w-[110px] sm:w-[170px] h-[30px] px-2 rounded-[6px] text-[13px] font-semibold text-[var(--ink)] bg-transparent hover:bg-[var(--bg-subtle)] focus:bg-[var(--bg)] border border-transparent focus:border-[var(--accent)] focus:outline-none truncate transition"
           />
 
           <span
-            className="hidden md:inline-flex items-center gap-1.5 px-2 py-[3px] rounded-full text-[10.5px] font-medium bg-[var(--fit-bg)] text-[var(--fit-fg)] border border-[var(--fit-border)] shrink-0"
+            className="hidden xl:inline-flex items-center gap-1.5 px-2 py-[3px] rounded-full text-[10.5px] font-medium bg-[var(--fit-bg)] text-[var(--fit-fg)] border border-[var(--fit-border)] shrink-0"
             style={{ fontFamily: 'var(--mono)' }}
           >
             <span className="w-1.5 h-1.5 rounded-full bg-[var(--fit-dot)]" />
@@ -284,7 +329,7 @@ export function WorkspacePage({
           </span>
         </div>
 
-        {/* Center: Viewport & Mode Controls */}
+        {/* Center: Mode + Layout Mode (Grid vs Figma Free) + Viewport */}
         <div className="hidden md:flex items-center gap-2 shrink-0">
           <div className="inline-flex p-0.5 rounded-[8px] bg-[var(--bg-muted)] border border-[var(--line)]">
             <button
@@ -319,8 +364,43 @@ export function WorkspacePage({
           <div className="inline-flex p-0.5 rounded-[8px] bg-[var(--bg-muted)] border border-[var(--line)]">
             <button
               type="button"
+              onClick={() => {
+                onPatchTheme({ layoutMode: 'grid' });
+                onNotify('已切换为经典 4 列网格模式');
+              }}
+              title="经典 4 列自动对齐网格"
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-[12px] font-medium transition cursor-pointer ${
+                layoutMode === 'grid'
+                  ? 'bg-[var(--bg)] text-[var(--ink)] font-semibold shadow-[var(--shadow-xs)]'
+                  : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>网格</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onPatchTheme({ layoutMode: 'free' });
+                onNotify('已切换为 Figma 自由画布（靠近自动吸附对齐）', 'success');
+              }}
+              title="仿 Figma 自由画布（支持智能参考线吸附与单卡固定）"
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-[12px] font-medium transition cursor-pointer ${
+                layoutMode === 'free'
+                  ? 'bg-[var(--bg)] text-[var(--ink)] font-semibold shadow-[var(--shadow-xs)]'
+                  : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
+              }`}
+            >
+              <Move className="w-3.5 h-3.5" />
+              <span>自由画布</span>
+            </button>
+          </div>
+
+          <div className="inline-flex p-0.5 rounded-[8px] bg-[var(--bg-muted)] border border-[var(--line)]">
+            <button
+              type="button"
               onClick={() => setIsMobileViewport(false)}
-              title="电脑宽屏（4 列网格）"
+              title="电脑宽屏"
               className={`inline-flex items-center gap-1 px-2 py-1 rounded-[6px] text-[12px] font-medium transition cursor-pointer ${
                 !isMobileViewport
                   ? 'bg-[var(--bg)] text-[var(--ink)] font-semibold shadow-[var(--shadow-xs)]'
@@ -328,12 +408,11 @@ export function WorkspacePage({
               }`}
             >
               <Monitor className="w-3.5 h-3.5" />
-              <span className="hidden lg:inline">电脑</span>
             </button>
             <button
               type="button"
               onClick={() => setIsMobileViewport(true)}
-              title="手机竖屏（2 列网格）"
+              title="手机竖屏预览"
               className={`inline-flex items-center gap-1 px-2 py-1 rounded-[6px] text-[12px] font-medium transition cursor-pointer ${
                 isMobileViewport
                   ? 'bg-[var(--bg)] text-[var(--ink)] font-semibold shadow-[var(--shadow-xs)]'
@@ -341,7 +420,6 @@ export function WorkspacePage({
               }`}
             >
               <Smartphone className="w-3.5 h-3.5" />
-              <span className="hidden lg:inline">手机</span>
             </button>
           </div>
         </div>
@@ -398,11 +476,41 @@ export function WorkspacePage({
             <Maximize2 className="w-3.5 h-3.5" />
           </button>
 
+          {platformStatus.authenticated && platformStatus.site ? (
+            <button
+              type="button"
+              onClick={onOpenExport}
+              title="查看与管理网站域名"
+              className="hidden lg:inline-flex items-center gap-1.5 h-[30px] px-2.5 rounded-[7px] border border-[var(--line)] bg-[var(--bg-subtle)] hover:bg-[var(--bg)] text-[11.5px] font-medium text-[var(--ink)] max-w-[190px] cursor-pointer"
+              style={{ fontFamily: 'var(--mono)' }}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                  platformStatus.site.isPublished ? 'bg-[var(--fit-dot)]' : 'bg-[var(--ink-3)]'
+                }`}
+              />
+              <span className="truncate">
+                {platformStatus.site.customDomain && platformStatus.site.customDomainStatus === 'active'
+                  ? platformStatus.site.customDomain
+                  : `${platformStatus.site.subdomain}.${platformStatus.rootDomain}`}
+              </span>
+            </button>
+          ) : platformStatus.available && platformStatus.dbBound ? (
+            <button
+              type="button"
+              onClick={() => onOpenAuth('register')}
+              className="hidden sm:inline-flex items-center gap-1.5 h-[30px] px-2.5 rounded-[7px] border border-[var(--line)] bg-[var(--bg)] hover:bg-[var(--bg-subtle)] text-[12px] font-medium text-[var(--ink)] cursor-pointer"
+            >
+              <UserCircle2 className="w-3.5 h-3.5 text-[var(--ink-3)]" />
+              <span>登录 / 注册</span>
+            </button>
+          ) : null}
+
           {!isStandalonePwa && (
             <button
               type="button"
               onClick={onOpenInstall}
-              className="hidden xl:inline-flex items-center h-[30px] px-2.5 rounded-[7px] border border-[var(--line)] bg-[var(--bg)] hover:bg-[var(--bg-subtle)] text-[12px] font-medium text-[var(--ink)] cursor-pointer"
+              className="hidden 2xl:inline-flex items-center h-[30px] px-2.5 rounded-[7px] border border-[var(--line)] bg-[var(--bg)] hover:bg-[var(--bg-subtle)] text-[12px] font-medium text-[var(--ink)] cursor-pointer"
             >
               安装 App
             </button>
@@ -413,8 +521,8 @@ export function WorkspacePage({
             onClick={onOpenExport}
             className="bc-btn-dark !min-h-[30px] !px-3 !text-[12px] cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5" />
-            <span>导出 / 发布</span>
+            <Globe className="w-3.5 h-3.5" />
+            <span>{platformStatus.site?.isPublished ? '更新发布' : '发布上线'}</span>
           </button>
         </div>
       </header>
@@ -427,7 +535,7 @@ export function WorkspacePage({
         onDragEnd={handleDragEnd}
       >
         <div className="flex-1 min-h-0 flex overflow-hidden">
-          {/* Left Panel: Categorized Card Library (Desktop >= 1024px) */}
+          {/* Left Panel */}
           <aside
             aria-label="左侧分类卡片库"
             className="hidden lg:block w-[280px] shrink-0 border-r border-[var(--line)] h-full min-w-0"
@@ -448,28 +556,30 @@ export function WorkspacePage({
               }}
               onMoveCard={onMoveCardByDelta}
               onDeleteCard={onDeleteCard}
-              onChangeTheme={onChangeTheme}
+              onPatchTheme={onPatchTheme}
               onLoadStarter={onLoadStarter}
               onResetBlank={onResetBlank}
               onNotify={onNotify}
             />
           </aside>
 
-          {/* Center Panel: Infinite Dot-Grid Artboard Canvas */}
+          {/* Center Canvas */}
           <main
-            aria-label="右侧可视化拖拽画布"
+            aria-label="可视化拖拽画布"
             className="flex-1 min-w-0 h-full overflow-y-auto px-3 sm:px-6 lg:px-8 pt-4 pb-24 lg:pb-12"
             style={{
-              backgroundImage:
-                'radial-gradient(rgba(19, 21, 23, 0.08) 1px, transparent 1px)',
+              backgroundImage: 'radial-gradient(rgba(19, 21, 23, 0.08) 1px, transparent 1px)',
               backgroundSize: '20px 20px',
             }}
             onClick={() => onSelectCard(null)}
           >
-            {/* Subtle Artboard Meta Strip */}
             <div
               className={`mx-auto mb-3 flex items-center justify-between gap-2 text-[11.5px] text-[var(--ink-3)] ${
-                isMobileViewport ? 'max-w-[390px]' : 'max-w-[920px]'
+                isMobileViewport
+                  ? 'max-w-[420px]'
+                  : layoutMode === 'free'
+                    ? 'max-w-[1008px]'
+                    : 'max-w-[920px]'
               }`}
             >
               <div className="flex items-center gap-2 min-w-0">
@@ -477,17 +587,16 @@ export function WorkspacePage({
                   className="px-1.5 py-[2px] rounded-[4px] bg-[var(--bg)] border border-[var(--line)] text-[10.5px] font-semibold text-[var(--ink-2)]"
                   style={{ fontFamily: 'var(--mono)' }}
                 >
-                  {isMobileViewport ? (
-                    '390PX · 2 COL'
-                  ) : (
-                    <>
-                      <span className="hidden md:inline">DESKTOP · 4 COL</span>
-                      <span className="md:hidden">MOBILE · 2 COL</span>
-                    </>
-                  )}
+                  {layoutMode === 'free'
+                    ? isMobileViewport
+                      ? 'FREEFORM · SCALE'
+                      : 'FIGMA FREEFORM · 960PX'
+                    : isMobileViewport
+                      ? '390PX · 2 COL'
+                      : 'BENTO GRID · 4 COL'}
                 </span>
                 <span className="truncate hidden sm:inline">
-                  主题：{activeTheme.name} · 共 {page.cards.length} 张卡片
+                  {activeTheme.name} · {activeStyleLabel} · {page.cards.length} 张卡片
                 </span>
               </div>
 
@@ -495,17 +604,18 @@ export function WorkspacePage({
                 {draggedTemplate
                   ? `松开鼠标，将「${draggedTemplate.label}」放入画布`
                   : isPreview
-                    ? '预览模式：点击卡片测试跳转或复制'
-                    : '从左侧拖入卡片，或直接拖动现有卡片排序'}
+                    ? '预览模式：测试点击跳转、复制与二维码/大图弹窗'
+                    : layoutMode === 'free'
+                      ? '自由拖动自动吸附对齐（按住 Alt 自由微调）· 拖右下角调大小'
+                      : '从左侧拖入卡片，或拖动现有卡片排序'}
               </span>
             </div>
 
-            {/* Live Droppable + Sortable Canvas Artboard */}
             <DroppableCanvasArtboard
               themeCssVars={themeCssVars}
-              isCreamTheme={page.theme.preset === 'cream'}
               isDraggingLibraryItem={Boolean(draggedTemplate)}
               isMobileViewport={isMobileViewport}
+              isFreeMode={layoutMode === 'free'}
               onClearSelection={() => onSelectCard(null)}
             >
               {page.cards.length === 0 ? (
@@ -516,8 +626,8 @@ export function WorkspacePage({
                   <h2 className="text-[16px] font-semibold text-[var(--bc-text-primary)]">
                     画布现在是空的
                   </h2>
-                  <p className="text-[13px] mt-1 max-w-[320px]" style={{ color: 'var(--bc-text-secondary)' }}>
-                    直接从左侧栏点击或拖入「个人名片」「小红书」「微信」等卡片，或一键载入示范主页开始修改。
+                  <p className="text-[13px] mt-1 max-w-[340px]" style={{ color: 'var(--bc-text-secondary)' }}>
+                    从左侧栏拖入「个人名片」「图片作品」「文字便签」「二维码弹窗」等积木，或一键载入示范主页。
                   </p>
                   <div className="flex items-center gap-2 mt-5 flex-wrap justify-center">
                     <button
@@ -544,6 +654,27 @@ export function WorkspacePage({
                     </button>
                   </div>
                 </div>
+              ) : layoutMode === 'free' ? (
+                <FreeCanvas
+                  cards={page.cards}
+                  cardStyle={cardStyle}
+                  hoverEffect={hoverEffect}
+                  isPreview={isPreview}
+                  isMobileViewport={isMobileViewport}
+                  selectedCardId={selectedCardId}
+                  artboardRef={artboardRef}
+                  onScaleChange={(s) => {
+                    canvasScaleRef.current = s;
+                  }}
+                  onSelectCard={handleSelectCanvasCard}
+                  onCommitGeometry={onCommitGeometry}
+                  onTogglePin={onTogglePin}
+                  onToggleShape={onToggleShape}
+                  onDuplicate={onDuplicateCard}
+                  onDelete={onDeleteCard}
+                  onNotify={onNotify}
+                  onOpenModal={onOpenModal}
+                />
               ) : (
                 <SortableContext items={page.cards.map((c) => c.id)} strategy={rectSortingStrategy}>
                   <div className={`bc-bento-grid ${isMobileViewport ? 'is-mobile-preview' : ''}`}>
@@ -551,13 +682,17 @@ export function WorkspacePage({
                       <SortableCardShell
                         key={card.id}
                         card={card}
+                        cardStyle={cardStyle}
+                        hoverEffect={hoverEffect}
                         isPreview={isPreview}
                         isSelected={selectedCardId === card.id}
                         onSelect={handleSelectCanvasCard}
                         onCycleSize={onCycleCardSize}
+                        onToggleShape={onToggleShape}
                         onDuplicate={onDuplicateCard}
                         onDelete={onDeleteCard}
                         onNotify={onNotify}
+                        onOpenModal={onOpenModal}
                       />
                     ))}
                   </div>
@@ -575,27 +710,30 @@ export function WorkspacePage({
             </DroppableCanvasArtboard>
           </main>
 
-          {/* Right Panel: Permanently Docked Inspector (Desktop >= 1280px, ZERO canvas overlap!) */}
+          {/* Right Panel: Inspector */}
           <aside
             aria-label="右侧属性检查器"
-            className="hidden xl:block w-[320px] shrink-0 border-l border-[var(--line)] h-full min-w-0"
+            className="hidden xl:block w-[328px] shrink-0 border-l border-[var(--line)] h-full min-w-0"
           >
             <WorkspaceInspectorPanel
               page={page}
               card={selectedCard}
               onDeselect={() => onSelectCard(null)}
               onUpdateCard={onUpdateCard}
+              onCycleCardSize={onCycleCardSize}
+              onTogglePin={onTogglePin}
+              onToggleShape={onToggleShape}
               onDuplicateCard={onDuplicateCard}
               onDeleteCard={onDeleteCard}
               onChangeMeta={onChangeMeta}
-              onChangeTheme={onChangeTheme}
+              onPatchTheme={onPatchTheme}
               onOpenExport={onOpenExport}
               onNotify={onNotify}
             />
           </aside>
         </div>
 
-        {/* Floating Drag Overlay for both Library-to-Canvas and Canvas-Reorder */}
+        {/* Drag Overlay */}
         <DragOverlay adjustScale={false}>
           {draggedTemplate ? (
             <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-[10px] bg-[var(--bg)] border border-[var(--accent)] shadow-[var(--shadow-lg)] w-[230px]">
@@ -613,26 +751,26 @@ export function WorkspacePage({
                   className="text-[10.5px] text-[var(--accent)]"
                   style={{ fontFamily: 'var(--mono)' }}
                 >
-                  拖入画布释放即可添加
+                  {layoutMode === 'free' ? '松手放到当前坐标' : '拖入画布释放即可添加'}
                 </div>
               </div>
             </div>
           ) : activeDraggedCard ? (
             <div
-              className="bc-card-surface bc-drag-overlay overflow-hidden w-full h-full min-h-[140px]"
+              className={`bc-card-surface bc-style-${cardStyle} bc-drag-overlay overflow-hidden w-full h-full min-h-[140px]`}
               style={
-                activeDraggedCard.type !== 'section' && activeDraggedCard.data.cardBg
-                  ? { backgroundColor: activeDraggedCard.data.cardBg }
+                getCardCustomBg(activeDraggedCard) && cardStyle !== 'wireframe'
+                  ? { backgroundColor: getCardCustomBg(activeDraggedCard) }
                   : undefined
               }
             >
-              {renderCardBody(activeDraggedCard, true, onNotify)}
+              {renderCardBody(activeDraggedCard, true, onNotify, onOpenModal)}
             </div>
           ) : null}
         </DragOverlay>
       </DndContext>
 
-      {/* 3. Responsive Bottom Workspace Dock (Mobile & Tablet < 1280px) */}
+      {/* Mobile Bottom Dock */}
       <nav
         aria-label="移动端工作台工具栏"
         className="xl:hidden fixed bottom-0 inset-x-0 z-30 bg-[var(--bg)]/96 backdrop-blur-md border-t border-[var(--line)] px-3 py-2 flex items-center justify-around gap-1.5"
@@ -692,14 +830,14 @@ export function WorkspacePage({
         </button>
       </nav>
 
-      {/* 4. Mobile & Tablet Slide-Up Sheet */}
+      {/* Mobile Sheet */}
       {mobileSheet !== 'none' && (
         <div
           className="xl:hidden fixed inset-0 z-40 bg-[#131517]/40 backdrop-blur-[3px] flex items-end"
           onClick={() => setMobileSheet('none')}
         >
           <div
-            className="w-full max-h-[82dvh] h-[74dvh] bg-[var(--bg)] rounded-t-[16px] border-t border-[var(--line)] shadow-[var(--shadow-lg)] overflow-hidden flex flex-col bc-rise"
+            className="w-full max-h-[84dvh] h-[76dvh] bg-[var(--bg)] rounded-t-[16px] border-t border-[var(--line)] shadow-[var(--shadow-lg)] overflow-hidden flex flex-col bc-rise"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-4 py-2.5 border-b border-[var(--line)] bg-[var(--bg-subtle)] flex items-center justify-between shrink-0">
@@ -711,7 +849,7 @@ export function WorkspacePage({
                   : mobileSheet === 'layers'
                     ? '画布卡片顺序'
                     : mobileSheet === 'theme'
-                      ? '外观与主题风格'
+                      ? '全维度外观定制'
                       : '添加卡片模块'}
               </span>
               <button
@@ -731,13 +869,16 @@ export function WorkspacePage({
                   card={selectedCard}
                   onDeselect={() => onSelectCard(null)}
                   onUpdateCard={onUpdateCard}
+                  onCycleCardSize={onCycleCardSize}
+                  onTogglePin={onTogglePin}
+                  onToggleShape={onToggleShape}
                   onDuplicateCard={onDuplicateCard}
                   onDeleteCard={(id) => {
                     onDeleteCard(id);
                     setMobileSheet('none');
                   }}
                   onChangeMeta={onChangeMeta}
-                  onChangeTheme={onChangeTheme}
+                  onPatchTheme={onPatchTheme}
                   onOpenExport={() => {
                     setMobileSheet('none');
                     onOpenExport();
@@ -762,7 +903,7 @@ export function WorkspacePage({
                   }}
                   onMoveCard={onMoveCardByDelta}
                   onDeleteCard={onDeleteCard}
-                  onChangeTheme={onChangeTheme}
+                  onPatchTheme={onPatchTheme}
                   onLoadStarter={() => {
                     onLoadStarter();
                     setMobileSheet('none');

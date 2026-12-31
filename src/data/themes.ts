@@ -1,4 +1,12 @@
-import type { RadiusPresetId, ThemePresetId } from '../types/page';
+import type {
+  CanvasPatternId,
+  CardStyleId,
+  FontStyleId,
+  HoverEffectId,
+  PageCanvasBg,
+  RadiusPresetId,
+  ThemePresetId,
+} from '../types/page';
 
 export interface ThemePreset {
   id: ThemePresetId;
@@ -33,8 +41,7 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePreset> = {
     previewSwatches: ['#ffffff', '#fbfbfd', '#131517'],
     vars: {
       pageBg: '#fbfbfd',
-      pageBgImage:
-        'radial-gradient(rgba(19, 21, 23, 0.06) 1px, transparent 1px)',
+      pageBgImage: 'radial-gradient(rgba(19, 21, 23, 0.06) 1px, transparent 1px)',
       cardBg: '#ffffff',
       cardBorder: '#e6e8ec',
       cardShadow: '0 1px 2px rgba(16, 24, 40, 0.04)',
@@ -145,7 +152,95 @@ export const THEME_LIST: ThemePreset[] = Object.values(THEME_PRESETS);
 export const RADIUS_PRESETS: Record<RadiusPresetId, { label: string; code: string; value: string }> = {
   sharp: { label: '建筑微角', code: '8px', value: '8px' },
   rounded: { label: '标准精角', code: '12px', value: '12px' },
-  pill: { label: '柔和圆角', code: '16px', value: '16px' },
+  pill: { label: '柔和圆角', code: '18px', value: '18px' },
+};
+
+export const CARD_STYLES: { id: CardStyleId; label: string; hint: string }[] = [
+  { id: 'solid', label: '经典实底', hint: '干净留白 + 精致细边' },
+  { id: 'wireframe', label: '极简线框', hint: '无填充透明 + 黑白线条' },
+  { id: 'glass', label: '毛玻璃', hint: '半透明模糊 + 柔光高光' },
+  { id: 'brutal', label: '新粗野风', hint: '粗描边 + 硬偏移阴影' },
+];
+
+export const FONT_STYLES: { id: FontStyleId; label: string; sample: string; family: string }[] = [
+  {
+    id: 'sans',
+    label: '现代无衬线',
+    sample: 'Aa 现代',
+    family:
+      'Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif',
+  },
+  {
+    id: 'serif',
+    label: '刊物衬线体',
+    sample: 'Aa 刊物',
+    family:
+      '"New York", Georgia, "Songti SC", "Noto Serif SC", "Source Han Serif CN", "STSong", serif',
+  },
+  {
+    id: 'mono',
+    label: '极客等宽体',
+    sample: 'Aa 01',
+    family:
+      '"SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "PingFang SC", monospace',
+  },
+];
+
+export const HOVER_EFFECTS: { id: HoverEffectId; label: string; hint: string }[] = [
+  { id: 'lift', label: '轻浮上移', hint: '经典悬浮微抬' },
+  { id: 'tilt', label: '微倾缩放', hint: '灵动 3D 倾斜' },
+  { id: 'glow', label: '边框高亮', hint: '聚焦描边发光' },
+  { id: 'none', label: '无动效', hint: '安静克制静止' },
+];
+
+export const CANVAS_PATTERNS: { id: CanvasPatternId; label: string }[] = [
+  { id: 'none', label: '无纹理' },
+  { id: 'dots', label: '建筑点阵' },
+  { id: 'grid', label: '坐标方格' },
+  { id: 'noise', label: '细微纸感' },
+];
+
+export const GRADIENT_PRESETS: { id: string; label: string; value: string; dark?: boolean }[] = [
+  {
+    id: 'mist',
+    label: '晨雾蓝白',
+    value: 'linear-gradient(135deg, #f8fafc 0%, #e0ecff 52%, #f5f3ff 100%)',
+  },
+  {
+    id: 'warm-sand',
+    label: '暖沙日光',
+    value: 'linear-gradient(135deg, #fdfbf7 0%, #f7ead9 55%, #f3e8ff 100%)',
+  },
+  {
+    id: 'sage',
+    label: '青岚薄雾',
+    value: 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 48%, #e0f2fe 100%)',
+  },
+  {
+    id: 'sunset',
+    label: '晚霞绯橙',
+    value: 'linear-gradient(135deg, #fff1f2 0%, #ffedd5 52%, #fef9c3 100%)',
+  },
+  {
+    id: 'obsidian',
+    label: '深空曜石',
+    value: 'linear-gradient(135deg, #090b10 0%, #151b2b 55%, #1e1b2e 100%)',
+    dark: true,
+  },
+  {
+    id: 'aurora-dark',
+    label: '极夜极光',
+    value: 'linear-gradient(135deg, #0a0f18 0%, #0f293a 52%, #1d1636 100%)',
+    dark: true,
+  },
+];
+
+export const DEFAULT_CANVAS_BG: PageCanvasBg = {
+  mode: 'theme',
+  color: '#fbfbfd',
+  gradient: GRADIENT_PRESETS[0].value,
+  image: '',
+  overlayOpacity: 20,
 };
 
 export const CARD_COLOR_SWATCHES = [
@@ -170,3 +265,37 @@ export const ACCENT_COLOR_SWATCHES = [
   '#51247a',
   '#0f766e',
 ];
+
+export function resolveFontFamily(fontStyle?: FontStyleId): string {
+  const found = FONT_STYLES.find((f) => f.id === fontStyle);
+  return found ? found.family : FONT_STYLES[0].family;
+}
+
+export function buildPatternBackground(pattern: CanvasPatternId, isDark: boolean): {
+  image: string;
+  size?: string;
+} {
+  if (pattern === 'dots') {
+    const dot = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(19,21,23,0.1)';
+    return {
+      image: `radial-gradient(${dot} 1px, transparent 1px)`,
+      size: '18px 18px',
+    };
+  }
+  if (pattern === 'grid') {
+    const line = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(19,21,23,0.06)';
+    return {
+      image: `linear-gradient(to right, ${line} 1px, transparent 1px), linear-gradient(to bottom, ${line} 1px, transparent 1px)`,
+      size: '28px 28px',
+    };
+  }
+  if (pattern === 'noise') {
+    const dotA = isDark ? 'rgba(255,255,255,0.045)' : 'rgba(19,21,23,0.04)';
+    const dotB = isDark ? 'rgba(255,255,255,0.025)' : 'rgba(19,21,23,0.025)';
+    return {
+      image: `radial-gradient(${dotA} 1px, transparent 0), radial-gradient(${dotB} 1px, transparent 0)`,
+      size: '12px 12px',
+    };
+  }
+  return { image: 'none' };
+}

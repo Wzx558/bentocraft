@@ -27,12 +27,12 @@ export function sanitizeIconUrl(raw) {
   return '';
 }
 
-export function sanitizeAvatar(raw) {
+export function sanitizeAvatar(raw, maxDataBytes = 180000) {
   const trimmed = String(raw || '').trim();
   if (!trimmed) return '';
   if (
     /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed) &&
-    trimmed.length <= 180000
+    trimmed.length <= maxDataBytes
   ) {
     return trimmed;
   }

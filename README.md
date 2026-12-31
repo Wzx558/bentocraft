@@ -54,18 +54,67 @@ npm run cf:dev
 
 ---
 
-## 免费部署到 Cloudflare（可选云端同步模式）
+## 多用户建站平台与免费部署（Cloudflare Workers + D1）
 
-如果你希望拥有自己的公开个人主页域名，并支持随时在网页里输入密码拖拽改版：
+BentoCraft 内置完整的多用户建站后端：
+- **邮箱 + 密码注册登录**：PBKDF2-SHA256 密码哈希 + HMAC-SHA256 HttpOnly Cookie，数据存储在 Cloudflare D1（免费额度 5GB / 每天 500 万次读取）。
+- **自动创建子域名 + 随机数字域名兜底**：用户可自定义想要的子域名（如 `jack.你的域名.com`）；如果未填写或已被他人占领，自动生成唯一 6 位随机数字域名（如 `739204.你的域名.com`）。
+- **顾客自有域名绑定 + 子域名自动 301 指向**：顾客可通过 CNAME 绑定自己的独立域名，系统实时检测 DNS 解析，并支持将默认子域名自动 301 重定向至顾客域名。
 
-1. 在 [Cloudflare Dashboard](https://dash.cloudflare.com) 创建一个 KV Namespace（绑定变量名保持为 `LINKS_KV`，并在 `wrangler.toml` 填入对应的 `id`）。
-2. 在 Cloudflare Workers / Pages 项目的 **Settings → Variables and Secrets** 中添加：
-   - `ADMIN_PASSWORD`：你的站长编辑密码（务必勾选加密）
-   - `AUTH_SECRET`（可选）：一串随机密钥，用于 Cookie 签名
-3. 运行部署命令（或关联 GitHub 仓库自动构建）：
-   - Build command：`npm run build`
-   - Output directory：`dist`
-   - 或本地直接执行：`npm run deploy`
+### 本地联调（包含 D1 数据库与子域名测试）
+
+```bash
+cp .dev.vars.example .dev.vars
+npm run cf:dev
+```
+
+启动后访问 `http://localhost:8787` 注册账号并发布网站，即可直接通过 `http://<你的子域名>.localhost:8787` 或 `http://localhost:8787/s/<你的子域名>` 访问已发布的个人主页。
+
+### 线上部署到 Cloudflare
+
+1. 创建 D1 数据库并将返回的 `database_id` 填入 `wrangler.toml`：
+   ```bash
+   npm run db:create
+   npm run db:migrate:remote
+   ```
+2. 修改 `wrangler.toml` 中的 `ROOT_DOMAIN` 为你的主域名（例如 `yourdomain.com`），并设置登录密钥：
+   ```bash
+   npx wrangler secret put AUTH_SECRET
+   ```
+3. 执行部署：
+   ```bash
+   npm run deploy
+   ```
+4. 在 Cloudflare DNS 中为你的主域名配置泛解析路由：`yourdomain.com`、`www.yourdomain.com` 和 `*.yourdomain.com` 均绑定到本 Worker。
+5. （可选）如需自动为顾客自有域名签发 HTTPS 证书，开启 Cloudflare for SaaS（免费额度支持 100 个 Custom Hostnames），再配置 `CF_API_TOKEN` 与 `CF_ZONE_ID` 两个 Secret 即可。
+
+---
+
+## 桌面客户端打包与 GitHub Releases（Tauri v2）
+
+BentoCraft 默认打开即为**桌面客户端风格的交互式流程图引导界面**（01 账号身份 → 02 自定义网页 → 03 域名分配与 301 路由 → 04 自动建站上线），支持直接打包为 macOS `.dmg` 与 Windows `.exe` 安装包发在 GitHub Releases：
+
+### 方式一：GitHub Actions 云端自动构建安装包（推荐，本机无需安装 Rust）
+
+1. 将仓库推送到 GitHub。
+2. （可选）在仓库 **Settings → Secrets and variables → Actions → Variables** 中新增 `VITE_API_BASE`（填入你部署好的 Cloudflare Workers 域名，如 `https://bentocraft.yourdomain.com`），打包后的客户端将默认直连你的云端建站服务（用户也可在客户端右上角随时切换服务器地址）。
+3. 推送版本标签即可自动构建 macOS（Apple Silicon + Intel）`.dmg` 与 Windows `.exe` 并生成 Draft Release：
+   ```bash
+   git tag v1.0.0
+   git push origin v1.0.0
+   ```
+
+### 方式二：本机直接构建安装包
+
+安装 Rust 工具链后直接运行：
+
+```bash
+# 本地以桌面客户端窗口启动调试
+npm run desktop:dev
+
+# 打包当前系统的 .dmg / .exe 安装包（输出位于 src-tauri/target/release/bundle/）
+npm run desktop:build
+```
 
 ---
 

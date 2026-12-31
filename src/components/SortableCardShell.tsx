@@ -1,67 +1,78 @@
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, Copy, Trash2, Maximize2, Pencil } from 'lucide-react';
-import type { CardItem, CardSize } from '../types/page';
+import { GripVertical, Copy, Trash2, Maximize2, Pencil, Circle, Square } from 'lucide-react';
+import type {
+  CardItem,
+  CardShape,
+  CardSize,
+  CardStyleId,
+  HoverEffectId,
+  PreviewModalPayload,
+} from '../types/page';
 import { CARD_REGISTRY, SIZE_LABELS } from '../cards/registry';
-import { ProfileCard } from '../cards/profile/ProfileCard';
-import { LinkCard } from '../cards/link/LinkCard';
-import { SectionCard } from '../cards/section/SectionCard';
+import {
+  getCardSurfaceClass,
+  getCardSurfaceInlineStyle,
+  renderCardBody,
+} from './cardSurface';
+
+export { renderCardBody };
 
 interface SortableCardShellProps {
   card: CardItem;
+  cardStyle: CardStyleId;
+  hoverEffect: HoverEffectId;
   isPreview: boolean;
   isSelected: boolean;
   onSelect: (id: string) => void;
   onCycleSize: (id: string, nextSize: CardSize) => void;
+  onToggleShape?: (id: string, nextShape: CardShape) => void;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
   onNotify: (text: string, tone?: 'default' | 'success' | 'error') => void;
+  onOpenModal?: (payload: PreviewModalPayload) => void;
 }
 
 export function getSpanClass(card: CardItem): string {
-  if (card.type === 'section') return 'bc-span-section';
-  return `bc-span-${card.size}`;
-}
-
-export function renderCardBody(
-  card: CardItem,
-  isPreview: boolean,
-  onNotify: (text: string, tone?: 'default' | 'success' | 'error') => void
-) {
-  if (card.type === 'profile') {
-    return <ProfileCard card={card} />;
-  }
   if (card.type === 'section') {
-    return <SectionCard card={card} />;
+    return card.size === '2x1' ? 'bc-span-section-2x1' : 'bc-span-section';
   }
-  return <LinkCard card={card} isPreview={isPreview} onNotify={onNotify} />;
+  return `bc-span-${card.size}`;
 }
 
 export function SortableCardShell({
   card,
+  cardStyle,
+  hoverEffect,
   isPreview,
   isSelected,
   onSelect,
   onCycleSize,
+  onToggleShape,
   onDuplicate,
   onDelete,
   onNotify,
+  onOpenModal,
 }: SortableCardShellProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: card.id,
     disabled: isPreview,
   });
 
+  const surfaceStyle = getCardSurfaceInlineStyle(card, cardStyle);
+
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition,
     opacity: isDragging ? 0.35 : 1,
     zIndex: isDragging ? 40 : isSelected ? 20 : 1,
+    ...surfaceStyle,
   };
 
   const meta = CARD_REGISTRY[card.type];
   const canResize = meta.allowedSizes.length > 1;
-  const customBg = card.type === 'profile' || card.type === 'link' ? card.data.cardBg : '';
+  const isCircle = card.shape === 'circle';
+  const surfaceClass = getCardSurfaceClass(card, cardStyle, hoverEffect, isPreview, isSelected);
 
   const handleNextSize = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -71,15 +82,19 @@ export function SortableCardShell({
     onCycleSize(card.id, next);
   };
 
-  const isSection = card.type === 'section';
+  const handleNextShape = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!onToggleShape) return;
+    const order: CardShape[] = ['rect', 'pill', 'circle'];
+    const current = card.shape || 'rect';
+    const next = order[(order.indexOf(current) + 1) % order.length];
+    onToggleShape(card.id, next);
+  };
 
   return (
     <div
       ref={setNodeRef}
-      style={{
-        ...style,
-        ...(customBg ? { backgroundColor: customBg } : {}),
-      }}
+      style={style}
       {...(!isPreview ? attributes : {})}
       {...(!isPreview ? listeners : {})}
       onClick={(e) => {
@@ -88,31 +103,15 @@ export function SortableCardShell({
           onSelect(card.id);
         }
       }}
-      className={`group relative ${getSpanClass(card)} ${
-        isSection
-          ? !isPreview
-            ? `rounded-[10px] border border-dashed transition ${
-                isSelected
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                  : 'border-transparent hover:border-[var(--line-strong)]'
-              }`
-            : ''
-          : `bc-card-surface ${
-              isPreview ? 'bc-card-interactive' : 'cursor-grab active:cursor-grabbing'
-            } ${
-              !isPreview && isSelected
-                ? '!border-[var(--accent)] ring-3 ring-[var(--accent-soft)]'
-                : !isPreview
-                  ? 'hover:!border-[var(--line-strong)]'
-                  : ''
-            }`
+      className={`group relative ${getSpanClass(card)} ${surfaceClass} ${
+        !isPreview ? 'cursor-grab active:cursor-grabbing' : ''
       }`}
     >
       <div className="h-full w-full overflow-hidden rounded-[inherit]">
-        {renderCardBody(card, isPreview, onNotify)}
+        {renderCardBody(card, isPreview, onNotify, onOpenModal)}
       </div>
 
-      {/* Architectural Micro Toolbar perched cleanly on top edge (zero content overlap) */}
+      {/* Micro Toolbar */}
       {!isPreview && (
         <div
           className={`absolute -top-3.5 right-2.5 flex items-center gap-0.5 p-0.5 rounded-[7px] bg-[var(--btn-dark)] text-white shadow-[var(--shadow-md)] border border-white/15 transition-opacity z-30 ${
@@ -134,7 +133,7 @@ export function SortableCardShell({
               onSelect(card.id);
             }}
             title="编辑卡片"
-            className="inline-flex items-center gap-1 px-1.5 h-6 rounded-[5px] text-[11px] font-medium hover:bg-white/15 transition cursor-pointer"
+            className="inline-flex items-center justify-center w-6 h-6 rounded-[5px] hover:bg-white/15 transition cursor-pointer"
           >
             <Pencil className="w-3 h-3" />
           </button>
@@ -143,12 +142,23 @@ export function SortableCardShell({
             <button
               type="button"
               onClick={handleNextSize}
-              title={`切换尺寸（当前 ${SIZE_LABELS[card.size]}）`}
+              title={`切换网格比例（当前 ${SIZE_LABELS[card.size]}）`}
               className="inline-flex items-center gap-1 px-1.5 h-6 rounded-[5px] text-[10.5px] font-medium hover:bg-white/15 transition cursor-pointer"
               style={{ fontFamily: 'var(--mono)' }}
             >
               <Maximize2 className="w-2.5 h-2.5" />
               <span>{SIZE_LABELS[card.size]}</span>
+            </button>
+          )}
+
+          {onToggleShape && card.type !== 'section' && card.type !== 'spacer' && (
+            <button
+              type="button"
+              onClick={handleNextShape}
+              title="切换卡片形状（矩形 / 胶囊 / 圆形）"
+              className="inline-flex items-center justify-center w-6 h-6 rounded-[5px] hover:bg-white/15 transition cursor-pointer"
+            >
+              {isCircle ? <Circle className="w-3 h-3" /> : <Square className="w-3 h-3" />}
             </button>
           )}
 

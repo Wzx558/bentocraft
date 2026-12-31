@@ -1,14 +1,23 @@
 import { X, Trash2, Copy } from 'lucide-react';
-import type { CardItem, CardSize } from '../types/page';
+import type { CardItem, CardShape, CardSize, LayoutMode } from '../types/page';
 import { CARD_REGISTRY } from '../cards/registry';
 import { ProfileEditor } from '../cards/profile/ProfileEditor';
 import { LinkEditor } from '../cards/link/LinkEditor';
 import { SectionEditor } from '../cards/section/SectionEditor';
+import { ImageEditor } from '../cards/image/ImageEditor';
+import { NoteEditor } from '../cards/note/NoteEditor';
+import { QrCodeEditor } from '../cards/qrcode/QrCodeEditor';
+import { SpacerEditor } from '../cards/spacer/SpacerEditor';
+import { CardStyleControls } from './CardStyleControls';
 
 interface CardInspectorProps {
   card: CardItem | null;
+  layoutMode: LayoutMode;
   onClose: () => void;
   onUpdateCard: (next: CardItem) => void;
+  onCycleSize: (id: string, nextSize: CardSize) => void;
+  onTogglePin: (id: string) => void;
+  onToggleShape: (id: string, shape: CardShape) => void;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
   onNotify: (text: string, tone?: 'default' | 'success' | 'error') => void;
@@ -16,8 +25,12 @@ interface CardInspectorProps {
 
 export function CardInspector({
   card,
+  layoutMode,
   onClose,
   onUpdateCard,
+  onCycleSize,
+  onTogglePin,
+  onToggleShape,
   onDuplicate,
   onDelete,
   onNotify,
@@ -26,15 +39,10 @@ export function CardInspector({
 
   const meta = CARD_REGISTRY[card.type];
 
-  const handleSizeChange = (size: CardSize) => {
-    if (card.type === 'section') return;
-    onUpdateCard({ ...card, size });
-  };
-
   return (
     <aside
       aria-label="卡片属性检查器"
-      className="fixed z-40 bottom-0 left-0 right-0 max-h-[80vh] sm:top-[70px] sm:right-4 sm:bottom-4 sm:left-auto sm:w-[364px] sm:max-h-none bg-[var(--bg)] text-[var(--ink)] border border-[var(--line)] rounded-t-[16px] sm:rounded-[12px] shadow-[var(--shadow-lg)] flex flex-col overflow-hidden bc-rise"
+      className="fixed z-40 bottom-0 left-0 right-0 max-h-[82vh] sm:top-[70px] sm:right-4 sm:bottom-4 sm:left-auto sm:w-[368px] sm:max-h-none bg-[var(--bg)] text-[var(--ink)] border border-[var(--line)] rounded-t-[16px] sm:rounded-[12px] shadow-[var(--shadow-lg)] flex flex-col overflow-hidden bc-rise"
     >
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 bg-[var(--bg-subtle)] border-b border-[var(--line)] shrink-0">
@@ -64,44 +72,14 @@ export function CardInspector({
 
       {/* Scrollable Editor Body */}
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
-        {/* Card Size Picker */}
-        {meta.allowedSizes.length > 1 && (
-          <div>
-            <label className="block text-[11.5px] font-semibold text-[var(--ink-2)] mb-2">
-              卡片网格比例
-            </label>
-            <div className="grid grid-cols-2 gap-1.5">
-              {meta.allowedSizes.map((opt) => {
-                const active = card.size === opt.size;
-                return (
-                  <button
-                    key={opt.size}
-                    type="button"
-                    onClick={() => handleSizeChange(opt.size)}
-                    className={`px-2.5 py-2 rounded-[8px] border text-left transition cursor-pointer ${
-                      active
-                        ? 'border-[var(--btn-dark)] bg-[var(--btn-dark)] text-white'
-                        : 'border-[var(--line)] bg-[var(--bg)] hover:bg-[var(--bg-subtle)] text-[var(--ink)]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-[12px] font-semibold">{opt.label}</span>
-                      <span
-                        className={`text-[10.5px] ${active ? 'text-white/75' : 'text-[var(--ink-3)]'}`}
-                        style={{ fontFamily: 'var(--mono)' }}
-                      >
-                        {opt.code}
-                      </span>
-                    </div>
-                    <div className={`text-[10.5px] mt-0.5 ${active ? 'text-white/70' : 'text-[var(--ink-3)]'}`}>
-                      {opt.hint}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
+        <CardStyleControls
+          card={card}
+          layoutMode={layoutMode}
+          onUpdateCard={onUpdateCard}
+          onCycleSize={onCycleSize}
+          onTogglePin={onTogglePin}
+          onToggleShape={onToggleShape}
+        />
 
         {card.type === 'profile' && (
           <ProfileEditor
@@ -116,6 +94,36 @@ export function CardInspector({
             data={card.data}
             onChange={(nextData) => onUpdateCard({ ...card, data: nextData })}
             onNotify={onNotify}
+          />
+        )}
+
+        {card.type === 'image' && (
+          <ImageEditor
+            data={card.data}
+            onChange={(nextData) => onUpdateCard({ ...card, data: nextData })}
+            onNotify={onNotify}
+          />
+        )}
+
+        {card.type === 'note' && (
+          <NoteEditor
+            data={card.data}
+            onChange={(nextData) => onUpdateCard({ ...card, data: nextData })}
+          />
+        )}
+
+        {card.type === 'qrcode' && (
+          <QrCodeEditor
+            data={card.data}
+            onChange={(nextData) => onUpdateCard({ ...card, data: nextData })}
+            onNotify={onNotify}
+          />
+        )}
+
+        {card.type === 'spacer' && (
+          <SpacerEditor
+            data={card.data}
+            onChange={(nextData) => onUpdateCard({ ...card, data: nextData })}
           />
         )}
 

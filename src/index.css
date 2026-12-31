@@ -407,11 +407,13 @@
   background: var(--reach-dot);
 }
 
-/* ---------------- Interactive Bento Canvas Surface ---------------- */
+/* ---------------- Interactive Bento Canvas Surface & 4 Card Materials ---------------- */
 .bc-canvas-theme {
+  position: relative;
   background-color: var(--bc-page-bg);
   background-image: var(--bc-page-bg-image);
   color: var(--bc-text-primary);
+  font-family: var(--bc-font-family, var(--sans));
   transition: background-color 220ms ease, color 220ms ease;
 }
 
@@ -420,12 +422,75 @@
   border: 1px solid var(--bc-card-border);
   box-shadow: var(--bc-card-shadow);
   border-radius: var(--bc-radius, 12px);
-  transition: transform 160ms var(--ease), box-shadow 160ms ease, border-color 160ms ease;
+  transition: transform 170ms var(--ease), box-shadow 170ms ease, border-color 170ms ease;
 }
 
-.bc-card-interactive:hover {
-  transform: translateY(-2px);
+/* Material 1: Classic Solid (default) */
+.bc-style-solid {
+  background-color: var(--bc-card-bg);
+  border: 1px solid var(--bc-card-border);
+  box-shadow: var(--bc-card-shadow);
+}
+
+/* Material 2: Minimalist Wireframe (transparent, crisp line border) */
+.bc-style-wireframe {
+  background-color: transparent !important;
+  border: 1.5px solid var(--bc-wire-ink, var(--bc-text-primary));
+  box-shadow: none !important;
+}
+
+/* Material 3: Frosted Glassmorphism */
+.bc-style-glass {
+  background-color: var(--bc-glass-bg, rgba(255, 255, 255, 0.56));
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid var(--bc-glass-border, rgba(255, 255, 255, 0.52));
+  box-shadow: 0 8px 28px -12px rgba(15, 23, 42, 0.16);
+}
+
+/* Material 4: Neo-Brutalism */
+.bc-style-brutal {
+  background-color: var(--bc-card-bg);
+  border: 2px solid var(--bc-wire-ink, #111315);
+  box-shadow: 4px 4px 0 var(--bc-wire-ink, #111315);
+}
+
+/* Card Shapes */
+.bc-shape-rect {
+  border-radius: var(--bc-radius, 12px);
+}
+
+.bc-shape-pill {
+  border-radius: 28px;
+}
+
+.bc-shape-circle {
+  border-radius: 9999px;
+}
+
+/* 4 Hover Micro-interactions */
+.bc-card-interactive.bc-hover-lift:hover {
+  transform: translateY(-3px);
   box-shadow: var(--shadow-md);
+}
+
+.bc-card-interactive.bc-hover-tilt:hover {
+  transform: translateY(-2px) rotate(-0.65deg) scale(1.012);
+  box-shadow: var(--shadow-md);
+}
+
+.bc-card-interactive.bc-hover-glow:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft), 0 12px 28px -12px rgba(38, 109, 240, 0.28);
+}
+
+.bc-card-interactive.bc-hover-none:hover {
+  transform: none;
+}
+
+.bc-style-brutal.bc-card-interactive.bc-hover-lift:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 var(--bc-wire-ink, #111315);
 }
 
 /* Bento 4-column responsive grid (74px half-row tracks for crisp density) */
@@ -453,6 +518,11 @@
   grid-row: span 2;
 }
 
+.bc-span-3x1 {
+  grid-column: span 3;
+  grid-row: span 2;
+}
+
 .bc-span-1x2 {
   grid-column: span 1;
   grid-row: span 4;
@@ -463,6 +533,11 @@
   grid-row: span 4;
 }
 
+.bc-span-2x3 {
+  grid-column: span 2;
+  grid-row: span 6;
+}
+
 .bc-span-4x1 {
   grid-column: 1 / -1;
   grid-row: span 2;
@@ -471,6 +546,21 @@
 .bc-span-section {
   grid-column: 1 / -1;
   grid-row: span 1;
+}
+
+.bc-span-section-2x1 {
+  grid-column: span 2;
+  grid-row: span 1;
+}
+
+.bc-bento-grid.is-mobile-preview .bc-span-3x1 {
+  grid-column: span 2;
+}
+
+@media (max-width: 768px) {
+  .bc-span-3x1 {
+    grid-column: span 2;
+  }
 }
 
 .bc-drag-overlay {
@@ -540,6 +630,27 @@
   .bc-crosshair::after {
     display: none;
   }
+}
+
+/* ---------------- Desktop Flowchart Canvas ---------------- */
+.bc-flow-canvas-bg {
+  background-color: #f7f8fa;
+  background-image:
+    radial-gradient(rgba(19, 21, 23, 0.14) 1px, transparent 1px),
+    linear-gradient(to right, rgba(19, 21, 23, 0.024) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(19, 21, 23, 0.024) 1px, transparent 1px);
+  background-size: 20px 20px, 100px 100px, 100px 100px;
+}
+
+@keyframes bc-flow-dash {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+.bc-flow-edge-animated {
+  stroke-dasharray: 6 6;
+  animation: bc-flow-dash 1.15s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

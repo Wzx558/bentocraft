@@ -1,10 +1,18 @@
 import type { CardItem, CardSize } from '../types/page';
 import { PLATFORM_PRESETS } from './platforms';
-import { createLinkCard, createProfileCard, createSectionCard } from '../cards/registry';
+import {
+  createImageCard,
+  createLinkCard,
+  createNoteCard,
+  createProfileCard,
+  createQrCodeCard,
+  createSectionCard,
+  createSpacerCard,
+} from '../cards/registry';
 
 export interface LibraryTemplateItem {
   id: string;
-  category: 'basic' | 'social' | 'contact' | 'work';
+  category: 'basic' | 'creative' | 'social' | 'contact' | 'work';
   monogram: string;
   accentColor: string;
   label: string;
@@ -16,7 +24,7 @@ export interface LibraryTemplateItem {
 }
 
 export interface LibraryCategoryGroup {
-  id: 'basic' | 'social' | 'contact' | 'work';
+  id: 'basic' | 'creative' | 'social' | 'contact' | 'work';
   code: string;
   title: string;
   subtitle: string;
@@ -58,6 +66,54 @@ export const LIBRARY_TEMPLATES: LibraryTemplateItem[] = [
     keywords: 'section 分组 标题 分隔 小标题',
     create: () => createSectionCard(),
   },
+  {
+    id: 'tpl-spacer',
+    category: 'basic',
+    monogram: 'SP',
+    accentColor: '#868c98',
+    label: '空白留白卡',
+    description: '预览透明隐藏，网格自由留白',
+    defaultSize: '1x1',
+    badgeText: '留白',
+    keywords: 'spacer 空白 留白 占位 呼吸感',
+    create: () => createSpacerCard(),
+  },
+  {
+    id: 'tpl-image',
+    category: 'creative',
+    monogram: 'IMG',
+    accentColor: '#0f766e',
+    label: '图片 / 作品集卡',
+    description: '上传摄影作品/海报，点开大图',
+    defaultSize: '2x2',
+    badgeText: '作品',
+    keywords: 'image photo gallery 图片 相册 作品集 海报 摄影',
+    create: () => createImageCard(),
+  },
+  {
+    id: 'tpl-note',
+    category: 'creative',
+    monogram: 'NT',
+    accentColor: '#8e6f3e',
+    label: '文字便签 / 签名',
+    description: '座右铭、近期动态或待办清单',
+    defaultSize: '2x1',
+    badgeText: '便签',
+    keywords: 'note text quote now 文字 便签 座右铭 签名 动态 公告',
+    create: () => createNoteCard(),
+  },
+  {
+    id: 'tpl-qrcode',
+    category: 'contact',
+    monogram: 'QR',
+    accentColor: '#0e8345',
+    label: '二维码弹窗卡',
+    description: '点击弹出高清微信/公众号扫码框',
+    defaultSize: '2x1',
+    badgeText: '扫码',
+    keywords: 'qrcode qr 微信 公众号 赞赏码 二维码 扫码',
+    create: () => createQrCodeCard(),
+  },
   ...PLATFORM_PRESETS.map<LibraryTemplateItem>((preset) => ({
     id: `tpl-platform-${preset.id}`,
     category: preset.category,
@@ -76,27 +132,34 @@ export const LIBRARY_CATEGORY_GROUPS: LibraryCategoryGroup[] = [
   {
     id: 'basic',
     code: '01',
-    title: '基础与名片',
-    subtitle: '个人形象、身份与分区标题',
+    title: '基础与排版',
+    subtitle: '个人名片、标题条与留白占位',
     items: LIBRARY_TEMPLATES.filter((t) => t.category === 'basic'),
   },
   {
-    id: 'contact',
+    id: 'creative',
     code: '02',
-    title: '联系与一键复制',
-    subtitle: '点击即可复制微信号或邮箱',
+    title: '内容与作品展示',
+    subtitle: '图片作品集与文字便签签名',
+    items: LIBRARY_TEMPLATES.filter((t) => t.category === 'creative'),
+  },
+  {
+    id: 'contact',
+    code: '03',
+    title: '联系、扫码与复制',
+    subtitle: '微信二维码弹窗、微信号与邮箱',
     items: LIBRARY_TEMPLATES.filter((t) => t.category === 'contact'),
   },
   {
     id: 'social',
-    code: '03',
+    code: '04',
     title: '社交与内容平台',
     subtitle: '小红书、B站、抖音、知乎等',
     items: LIBRARY_TEMPLATES.filter((t) => t.category === 'social'),
   },
   {
     id: 'work',
-    code: '04',
+    code: '05',
     title: '作品与常用网站',
     subtitle: 'GitHub、博客与任意网址识别',
     items: LIBRARY_TEMPLATES.filter((t) => t.category === 'work'),

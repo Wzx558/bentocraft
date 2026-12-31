@@ -1,6 +1,14 @@
 import { X } from 'lucide-react';
 import type { CardItem } from '../types/page';
-import { createLinkCard, createProfileCard, createSectionCard } from '../cards/registry';
+import {
+  createImageCard,
+  createLinkCard,
+  createNoteCard,
+  createProfileCard,
+  createQrCodeCard,
+  createSectionCard,
+  createSpacerCard,
+} from '../cards/registry';
 import { PLATFORM_PRESETS } from '../data/platforms';
 
 interface AddCardModalProps {
@@ -8,6 +16,51 @@ interface AddCardModalProps {
   onClose: () => void;
   onAddCard: (card: CardItem) => void;
 }
+
+const CORE_CARDS = [
+  {
+    monogram: 'ID',
+    bg: '#141517',
+    title: '个人名片卡片',
+    desc: '头像、封面底图、简介、状态与标签',
+    create: createProfileCard,
+  },
+  {
+    monogram: 'IMG',
+    bg: '#0f766e',
+    title: '图片 / 作品集卡片',
+    desc: '上传摄影作品/海报，点击放大查看',
+    create: createImageCard,
+  },
+  {
+    monogram: 'NT',
+    bg: '#8e6f3e',
+    title: '文字便签 / 签名卡',
+    desc: '座右铭、近期动态或待办清单',
+    create: createNoteCard,
+  },
+  {
+    monogram: 'QR',
+    bg: '#0e8345',
+    title: '二维码弹窗卡片',
+    desc: '点击弹出微信/公众号高清扫码框',
+    create: createQrCodeCard,
+  },
+  {
+    monogram: 'HD',
+    bg: '#525866',
+    title: '分组标题条',
+    desc: '将联系方式与作品区域清晰分隔',
+    create: createSectionCard,
+  },
+  {
+    monogram: 'SP',
+    bg: '#868c98',
+    title: '空白留白卡',
+    desc: '预览透明隐藏，在网格中自由留白',
+    create: createSpacerCard,
+  },
+];
 
 export function AddCardModal({ open, onClose, onAddCard }: AddCardModalProps) {
   if (!open) return null;
@@ -26,14 +79,14 @@ export function AddCardModal({ open, onClose, onAddCard }: AddCardModalProps) {
         role="dialog"
         aria-modal="true"
         aria-label="添加卡片模块"
-        className="w-full sm:max-w-[560px] max-h-[85vh] bg-[var(--bg)] text-[var(--ink)] border border-[var(--line)] rounded-t-[16px] sm:rounded-[14px] shadow-[var(--shadow-lg)] overflow-hidden flex flex-col bc-rise"
+        className="w-full sm:max-w-[580px] max-h-[86vh] bg-[var(--bg)] text-[var(--ink)] border border-[var(--line)] rounded-t-[16px] sm:rounded-[14px] shadow-[var(--shadow-lg)] overflow-hidden flex flex-col bc-rise"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-3.5 bg-[var(--bg-subtle)] border-b border-[var(--line)] flex items-center justify-between">
           <div>
             <h2 className="text-[15px] font-semibold">添加卡片模块</h2>
             <p className="text-[12px] text-[var(--ink-3)] mt-0.5">
-              选择任意积木放入画布，随时可拖动换位或调整比例
+              支持 7 类核心积木与 14+ 社交预设，网格与自由画布通用
             </p>
           </div>
           <button
@@ -52,40 +105,28 @@ export function AddCardModal({ open, onClose, onAddCard }: AddCardModalProps) {
               className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-3)] mb-2"
               style={{ fontFamily: 'var(--mono)' }}
             >
-              CORE BLOCKS · 基础模块
+              CORE &amp; CREATIVE BLOCKS · 内容与排版模块
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => pick(createProfileCard())}
-                className="flex items-start gap-3 p-3 rounded-[10px] border border-[var(--line)] hover:border-[var(--line-strong)] hover:bg-[var(--bg-subtle)] text-left transition cursor-pointer"
-              >
-                <span className="bc-monogram w-9 h-9 text-[11px] rounded-[8px] bg-[#141517]">
-                  ID
-                </span>
-                <div className="min-w-0">
-                  <div className="text-[13.5px] font-semibold text-[var(--ink)]">个人名片卡片</div>
-                  <div className="text-[12px] text-[var(--ink-3)] mt-0.5">
-                    头像/徽标、简介、状态与标签
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {CORE_CARDS.map((item) => (
+                <button
+                  key={item.title}
+                  type="button"
+                  onClick={() => pick(item.create())}
+                  className="flex items-start gap-3 p-3 rounded-[10px] border border-[var(--line)] hover:border-[var(--line-strong)] hover:bg-[var(--bg-subtle)] text-left transition cursor-pointer"
+                >
+                  <span
+                    className="bc-monogram w-9 h-9 text-[10.5px] rounded-[8px]"
+                    style={{ backgroundColor: item.bg }}
+                  >
+                    {item.monogram}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-semibold text-[var(--ink)]">{item.title}</div>
+                    <div className="text-[11.5px] text-[var(--ink-3)] mt-0.5">{item.desc}</div>
                   </div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => pick(createSectionCard())}
-                className="flex items-start gap-3 p-3 rounded-[10px] border border-[var(--line)] hover:border-[var(--line-strong)] hover:bg-[var(--bg-subtle)] text-left transition cursor-pointer"
-              >
-                <span className="bc-monogram w-9 h-9 text-[11px] rounded-[8px] bg-[#525866]">
-                  HD
-                </span>
-                <div className="min-w-0">
-                  <div className="text-[13.5px] font-semibold text-[var(--ink)]">分组标题条</div>
-                  <div className="text-[12px] text-[var(--ink-3)] mt-0.5">
-                    将联系方式与作品区域清晰分隔
-                  </div>
-                </div>
-              </button>
+                </button>
+              ))}
             </div>
           </div>
 

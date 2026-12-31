@@ -13,9 +13,26 @@ import {
   Sparkles,
   Plus,
 } from 'lucide-react';
-import type { CardItem, CardSize, PageDocument } from '../types/page';
+import type {
+  CardItem,
+  CardShape,
+  CardSize,
+  PageDocument,
+  PageTheme,
+  PreviewModalPayload,
+} from '../types/page';
 import { PLATFORM_PRESETS } from '../data/platforms';
-import { CARD_REGISTRY, createLinkCard, createProfileCard, createSectionCard, SIZE_LABELS } from '../cards/registry';
+import {
+  CARD_REGISTRY,
+  createImageCard,
+  createLinkCard,
+  createNoteCard,
+  createProfileCard,
+  createQrCodeCard,
+  createSectionCard,
+  createSpacerCard,
+  SIZE_LABELS,
+} from '../cards/registry';
 import { fetchSiteMeta } from '../utils/metaFetcher';
 import { BentoGrid } from './BentoGrid';
 
@@ -33,6 +50,10 @@ interface StudioStageProps {
   onSelectCard: (id: string | null) => void;
   onReorder: (activeId: string, overId: string) => void;
   onCycleSize: (id: string, nextSize: CardSize) => void;
+  onCommitGeometry: (id: string, rect: { x: number; y: number; w: number; h: number }) => void;
+  onTogglePin: (id: string) => void;
+  onToggleShape: (id: string, shape: CardShape) => void;
+  onPatchTheme: (partial: Partial<PageTheme>) => void;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
   onAddCard: (card: CardItem) => void;
@@ -42,6 +63,7 @@ interface StudioStageProps {
   onOpenExportModal: () => void;
   onOpenCommand: () => void;
   onNotify: (text: string, tone?: 'default' | 'success' | 'error') => void;
+  onOpenModal: (payload: PreviewModalPayload) => void;
 }
 
 const SIDEBAR_QUICK_PLATFORMS = ['xiaohongshu', 'wechat', 'bilibili', 'github', 'email', 'website'];
@@ -60,6 +82,10 @@ export function StudioStage({
   onSelectCard,
   onReorder,
   onCycleSize,
+  onCommitGeometry,
+  onTogglePin,
+  onToggleShape,
+  onPatchTheme,
   onDuplicate,
   onDelete,
   onAddCard,
@@ -69,6 +95,7 @@ export function StudioStage({
   onOpenExportModal,
   onOpenCommand,
   onNotify,
+  onOpenModal,
 }: StudioStageProps) {
   const [quickInput, setQuickInput] = useState('');
   const [recognizing, setRecognizing] = useState(false);
@@ -355,6 +382,54 @@ export function StudioStage({
                   <Plus className="w-3 h-3 ml-auto text-[var(--ink-3)] hidden lg:block" />
                 </button>
 
+                <button
+                  type="button"
+                  onClick={() => onAddCard(createImageCard())}
+                  className="flex items-center gap-2 px-2 py-1.5 rounded-[7px] text-[12.5px] font-medium text-[var(--ink-2)] hover:bg-[var(--bg-muted)] hover:text-[var(--ink)] whitespace-nowrap shrink-0 lg:w-full transition cursor-pointer"
+                >
+                  <span className="bc-monogram w-[18px] h-[18px] text-[7.5px] rounded-[4px] bg-[#0f766e]">
+                    IMG
+                  </span>
+                  <span className="truncate">图片作品卡</span>
+                  <Plus className="w-3 h-3 ml-auto text-[var(--ink-3)] hidden lg:block" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onAddCard(createNoteCard())}
+                  className="flex items-center gap-2 px-2 py-1.5 rounded-[7px] text-[12.5px] font-medium text-[var(--ink-2)] hover:bg-[var(--bg-muted)] hover:text-[var(--ink)] whitespace-nowrap shrink-0 lg:w-full transition cursor-pointer"
+                >
+                  <span className="bc-monogram w-[18px] h-[18px] text-[8.5px] rounded-[4px] bg-[#8e6f3e]">
+                    NT
+                  </span>
+                  <span className="truncate">文字便签卡</span>
+                  <Plus className="w-3 h-3 ml-auto text-[var(--ink-3)] hidden lg:block" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onAddCard(createQrCodeCard())}
+                  className="flex items-center gap-2 px-2 py-1.5 rounded-[7px] text-[12.5px] font-medium text-[var(--ink-2)] hover:bg-[var(--bg-muted)] hover:text-[var(--ink)] whitespace-nowrap shrink-0 lg:w-full transition cursor-pointer"
+                >
+                  <span className="bc-monogram w-[18px] h-[18px] text-[8.5px] rounded-[4px] bg-[#0e8345]">
+                    QR
+                  </span>
+                  <span className="truncate">二维码弹窗</span>
+                  <Plus className="w-3 h-3 ml-auto text-[var(--ink-3)] hidden lg:block" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onAddCard(createSpacerCard())}
+                  className="flex items-center gap-2 px-2 py-1.5 rounded-[7px] text-[12.5px] font-medium text-[var(--ink-2)] hover:bg-[var(--bg-muted)] hover:text-[var(--ink)] whitespace-nowrap shrink-0 lg:w-full transition cursor-pointer"
+                >
+                  <span className="bc-monogram w-[18px] h-[18px] text-[8.5px] rounded-[4px] bg-[#868c98]">
+                    SP
+                  </span>
+                  <span className="truncate">空白留白卡</span>
+                  <Plus className="w-3 h-3 ml-auto text-[var(--ink-3)] hidden lg:block" />
+                </button>
+
                 {SIDEBAR_QUICK_PLATFORMS.map((pid) => {
                   const preset = PLATFORM_PRESETS.find((p) => p.id === pid);
                   if (!preset) return null;
@@ -393,7 +468,9 @@ export function StudioStage({
                     const label =
                       card.type === 'profile'
                         ? card.data.name || '个人名片'
-                        : card.data.title || CARD_REGISTRY[card.type].name;
+                        : card.type === 'spacer'
+                          ? card.data.label || '空白留白'
+                          : card.data.title || CARD_REGISTRY[card.type].name;
                     return (
                       <button
                         key={card.id}
@@ -452,11 +529,25 @@ export function StudioStage({
 
                   <button
                     type="button"
+                    onClick={() =>
+                      onPatchTheme({
+                        layoutMode: (page.theme.layoutMode || 'grid') === 'free' ? 'grid' : 'free',
+                      })
+                    }
+                    className="bc-btn-outline !min-h-[30px] !px-2.5 !text-[12px] cursor-pointer"
+                  >
+                    <span>
+                      {(page.theme.layoutMode || 'grid') === 'free' ? '切回网格' : '自由画布'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={onOpenThemeModal}
                     className="bc-btn-outline !min-h-[30px] !px-2.5 !text-[12px] cursor-pointer"
                   >
                     <Palette className="w-3.5 h-3.5 text-[var(--accent)]" />
-                    <span>主题风格</span>
+                    <span>外观材质</span>
                   </button>
 
                   {!isPreview && (
@@ -482,26 +573,26 @@ export function StudioStage({
               </div>
 
               {/* Live Themed Canvas */}
-              <div
-                className="bc-canvas-theme flex-1 p-4 sm:p-6"
-                style={{
-                  ...themeCssVars,
-                  backgroundSize:
-                    page.theme.preset === 'cream' ? '18px 18px' : undefined,
-                }}
-              >
+              <div className="bc-canvas-theme flex-1 p-4 sm:p-6" style={themeCssVars}>
                 <BentoGrid
                   cards={page.cards}
+                  layoutMode={page.theme.layoutMode || 'grid'}
+                  cardStyle={page.theme.cardStyle || 'solid'}
+                  hoverEffect={page.theme.hoverEffect || 'lift'}
                   isPreview={isPreview}
                   isMobileViewport={isMobileViewport}
                   selectedCardId={selectedCardId}
                   onSelectCard={onSelectCard}
                   onReorder={onReorder}
                   onCycleSize={onCycleSize}
+                  onCommitGeometry={onCommitGeometry}
+                  onTogglePin={onTogglePin}
+                  onToggleShape={onToggleShape}
                   onDuplicate={onDuplicate}
                   onDelete={onDelete}
                   onOpenAddModal={onOpenAddModal}
                   onNotify={onNotify}
+                  onOpenModal={onOpenModal}
                 />
               </div>
 

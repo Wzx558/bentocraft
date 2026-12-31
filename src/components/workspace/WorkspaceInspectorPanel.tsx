@@ -1,10 +1,21 @@
 import { ArrowLeft, Copy, Trash2, Download, FileCode2, SlidersHorizontal } from 'lucide-react';
-import type { CardItem, CardSize, PageDocument, RadiusPresetId, ThemePresetId } from '../../types/page';
+import type {
+  CardItem,
+  CardShape,
+  CardSize,
+  PageDocument,
+  PageTheme,
+} from '../../types/page';
 import { CARD_REGISTRY } from '../../cards/registry';
 import { ProfileEditor } from '../../cards/profile/ProfileEditor';
 import { LinkEditor } from '../../cards/link/LinkEditor';
 import { SectionEditor } from '../../cards/section/SectionEditor';
-import { RADIUS_PRESETS, THEME_LIST } from '../../data/themes';
+import { ImageEditor } from '../../cards/image/ImageEditor';
+import { NoteEditor } from '../../cards/note/NoteEditor';
+import { QrCodeEditor } from '../../cards/qrcode/QrCodeEditor';
+import { SpacerEditor } from '../../cards/spacer/SpacerEditor';
+import { CardStyleControls } from '../CardStyleControls';
+import { AppearanceControls } from '../AppearanceControls';
 import { downloadStandaloneHtml } from '../../utils/htmlExporter';
 
 interface WorkspaceInspectorPanelProps {
@@ -12,10 +23,13 @@ interface WorkspaceInspectorPanelProps {
   card: CardItem | null;
   onDeselect: () => void;
   onUpdateCard: (next: CardItem) => void;
+  onCycleCardSize: (id: string, nextSize: CardSize) => void;
+  onTogglePin: (id: string) => void;
+  onToggleShape: (id: string, shape: CardShape) => void;
   onDuplicateCard: (id: string) => void;
   onDeleteCard: (id: string) => void;
   onChangeMeta: (meta: PageDocument['meta']) => void;
-  onChangeTheme: (preset: ThemePresetId, radius: RadiusPresetId) => void;
+  onPatchTheme: (partial: Partial<PageTheme>) => void;
   onOpenExport: () => void;
   onNotify: (text: string, tone?: 'default' | 'success' | 'error') => void;
 }
@@ -28,13 +42,18 @@ export function WorkspaceInspectorPanel({
   card,
   onDeselect,
   onUpdateCard,
+  onCycleCardSize,
+  onTogglePin,
+  onToggleShape,
   onDuplicateCard,
   onDeleteCard,
   onChangeMeta,
-  onChangeTheme,
+  onPatchTheme,
   onOpenExport,
   onNotify,
 }: WorkspaceInspectorPanelProps) {
+  const layoutMode = page.theme.layoutMode || 'grid';
+
   if (!card) {
     return (
       <div className="h-full flex flex-col bg-[var(--bg)] min-w-0">
@@ -43,18 +62,14 @@ export function WorkspaceInspectorPanel({
             <SlidersHorizontal className="w-3.5 h-3.5" />
           </span>
           <div className="min-w-0">
-            <h3 className="text-[13px] font-semibold text-[var(--ink)]">页面整体设置</h3>
+            <h3 className="text-[13px] font-semibold text-[var(--ink)]">页面外观与整体设置</h3>
             <p className="text-[10.5px] text-[var(--ink-3)]" style={{ fontFamily: 'var(--mono)' }}>
-              PAGE SETTINGS · {page.cards.length} CARDS
+              {layoutMode === 'free' ? 'FIGMA FREEFORM' : 'BENTO GRID'} · {page.cards.length} CARDS
             </p>
           </div>
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-5">
-          <div className="p-3 rounded-[8px] bg-[var(--bg-subtle)] border border-[var(--line)] text-[12px] text-[var(--ink-2)] leading-[1.55]">
-            点击画布上的任意卡片，这里就会立刻切换为该卡片的专属编辑面板；未选中卡片时可配置页面整体信息。
-          </div>
-
           <div className="space-y-3">
             <div>
               <label className="block text-[11.5px] font-semibold text-[var(--ink-2)] mb-1">
@@ -85,61 +100,12 @@ export function WorkspaceInspectorPanel({
             </div>
           </div>
 
-          <div className="pt-3 border-t border-[var(--line)] space-y-3">
-            <div className="text-[11.5px] font-semibold text-[var(--ink-2)]">快速切换主题</div>
-            <div className="grid grid-cols-1 gap-1.5">
-              {THEME_LIST.map((theme) => {
-                const active = page.theme.preset === theme.id;
-                return (
-                  <button
-                    key={theme.id}
-                    type="button"
-                    onClick={() => onChangeTheme(theme.id, page.theme.radius)}
-                    className={`flex items-center justify-between px-2.5 py-2 rounded-[8px] border text-left transition cursor-pointer ${
-                      active
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                        : 'border-[var(--line)] bg-[var(--bg)] hover:bg-[var(--bg-subtle)]'
-                    }`}
-                  >
-                    <span className="text-[12.5px] font-medium text-[var(--ink)]">
-                      {theme.name}
-                    </span>
-                    <div className="flex -space-x-1">
-                      {theme.previewSwatches.map((hex, i) => (
-                        <span
-                          key={i}
-                          className="w-3.5 h-3.5 rounded-full border border-black/15"
-                          style={{ backgroundColor: hex }}
-                        />
-                      ))}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="pt-3 border-t border-[var(--line)] space-y-2">
-            <div className="text-[11.5px] font-semibold text-[var(--ink-2)]">圆角比例</div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {(Object.keys(RADIUS_PRESETS) as RadiusPresetId[]).map((rid) => {
-                const active = page.theme.radius === rid;
-                return (
-                  <button
-                    key={rid}
-                    type="button"
-                    onClick={() => onChangeTheme(page.theme.preset, rid)}
-                    className={`py-1.5 px-2 rounded-[7px] border text-[11.5px] font-medium transition cursor-pointer ${
-                      active
-                        ? 'border-[var(--btn-dark)] bg-[var(--btn-dark)] text-white'
-                        : 'border-[var(--line)] bg-[var(--bg)] text-[var(--ink-2)] hover:bg-[var(--bg-subtle)]'
-                    }`}
-                  >
-                    {RADIUS_PRESETS[rid].code}
-                  </button>
-                );
-              })}
-            </div>
+          <div className="pt-3 border-t border-[var(--line)]">
+            <AppearanceControls
+              theme={page.theme}
+              onPatchTheme={onPatchTheme}
+              onNotify={onNotify}
+            />
           </div>
         </div>
 
@@ -169,10 +135,6 @@ export function WorkspaceInspectorPanel({
   }
 
   const meta = CARD_REGISTRY[card.type];
-  const handleSizeChange = (size: CardSize) => {
-    if (card.type === 'section') return;
-    onUpdateCard({ ...card, size });
-  };
 
   return (
     <div className="h-full flex flex-col bg-[var(--bg)] min-w-0">
@@ -204,45 +166,14 @@ export function WorkspaceInspectorPanel({
 
       {/* Editor Body */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {meta.allowedSizes.length > 1 && (
-          <div>
-            <label className="block text-[11.5px] font-semibold text-[var(--ink-2)] mb-2">
-              卡片网格比例
-            </label>
-            <div className="grid grid-cols-2 gap-1.5">
-              {meta.allowedSizes.map((opt) => {
-                const active = card.size === opt.size;
-                return (
-                  <button
-                    key={opt.size}
-                    type="button"
-                    onClick={() => handleSizeChange(opt.size)}
-                    className={`px-2.5 py-2 rounded-[8px] border text-left transition cursor-pointer ${
-                      active
-                        ? 'border-[var(--btn-dark)] bg-[var(--btn-dark)] text-white'
-                        : 'border-[var(--line)] bg-[var(--bg)] hover:bg-[var(--bg-subtle)] text-[var(--ink)]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-[12px] font-semibold">{opt.label}</span>
-                      <span
-                        className={`text-[10.5px] ${active ? 'text-white/75' : 'text-[var(--ink-3)]'}`}
-                        style={{ fontFamily: 'var(--mono)' }}
-                      >
-                        {opt.code}
-                      </span>
-                    </div>
-                    <div
-                      className={`text-[10.5px] mt-0.5 ${active ? 'text-white/70' : 'text-[var(--ink-3)]'}`}
-                    >
-                      {opt.hint}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
+        <CardStyleControls
+          card={card}
+          layoutMode={layoutMode}
+          onUpdateCard={onUpdateCard}
+          onCycleSize={onCycleCardSize}
+          onTogglePin={onTogglePin}
+          onToggleShape={onToggleShape}
+        />
 
         {card.type === 'profile' && (
           <ProfileEditor
@@ -257,6 +188,36 @@ export function WorkspaceInspectorPanel({
             data={card.data}
             onChange={(nextData) => onUpdateCard({ ...card, data: nextData })}
             onNotify={onNotify}
+          />
+        )}
+
+        {card.type === 'image' && (
+          <ImageEditor
+            data={card.data}
+            onChange={(nextData) => onUpdateCard({ ...card, data: nextData })}
+            onNotify={onNotify}
+          />
+        )}
+
+        {card.type === 'note' && (
+          <NoteEditor
+            data={card.data}
+            onChange={(nextData) => onUpdateCard({ ...card, data: nextData })}
+          />
+        )}
+
+        {card.type === 'qrcode' && (
+          <QrCodeEditor
+            data={card.data}
+            onChange={(nextData) => onUpdateCard({ ...card, data: nextData })}
+            onNotify={onNotify}
+          />
+        )}
+
+        {card.type === 'spacer' && (
+          <SpacerEditor
+            data={card.data}
+            onChange={(nextData) => onUpdateCard({ ...card, data: nextData })}
           />
         )}
 

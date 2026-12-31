@@ -1,5 +1,6 @@
 import type { PageDocument } from '../types/page';
 import { createStarterPage } from '../data/starterPage';
+import { ensurePageDocument } from './layout';
 
 const LOCAL_STORAGE_KEY = 'bentocraft:local-page:v1';
 
@@ -11,7 +12,7 @@ export function loadLocalPage(): PageDocument | null {
     if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.cards)) {
       return null;
     }
-    return parsed;
+    return ensurePageDocument(parsed);
   } catch {
     return null;
   }
@@ -53,7 +54,7 @@ export async function parseJsonBackupFile(file: File): Promise<PageDocument> {
     throw new Error('这不是有效的 BentoCraft 备份文件');
   }
   const fallback = createStarterPage();
-  return {
+  return ensurePageDocument({
     version: 1,
     meta: {
       pageTitle: String(parsed.meta?.pageTitle || fallback.meta.pageTitle),
@@ -61,10 +62,10 @@ export async function parseJsonBackupFile(file: File): Promise<PageDocument> {
       footerText: String(parsed.meta?.footerText || fallback.meta.footerText),
     },
     theme: {
-      preset: parsed.theme?.preset || 'cream',
-      radius: parsed.theme?.radius || 'rounded',
+      ...fallback.theme,
+      ...(parsed.theme || {}),
     },
     cards: parsed.cards,
     updatedAt: new Date().toISOString(),
-  };
+  });
 }

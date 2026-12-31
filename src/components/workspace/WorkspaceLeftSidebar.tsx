@@ -7,19 +7,18 @@ import {
   ArrowUp,
   ArrowDown,
   Trash2,
-  Check,
   RotateCcw,
   FilePlus2,
   Layers,
   LayoutGrid,
   Palette,
 } from 'lucide-react';
-import type { CardItem, PageDocument, RadiusPresetId, ThemePresetId } from '../../types/page';
+import type { CardItem, PageDocument, PageTheme } from '../../types/page';
 import { LIBRARY_CATEGORY_GROUPS, type LibraryTemplateItem } from '../../data/cardLibrary';
 import { CARD_REGISTRY, createLinkCard, SIZE_LABELS } from '../../cards/registry';
-import { RADIUS_PRESETS, THEME_LIST } from '../../data/themes';
 import { fetchSiteMeta } from '../../utils/metaFetcher';
 import { DraggableLibraryItem } from './DraggableLibraryItem';
+import { AppearanceControls } from '../AppearanceControls';
 
 export type LeftSidebarTab = 'library' | 'layers' | 'theme';
 
@@ -34,7 +33,7 @@ interface WorkspaceLeftSidebarProps {
   onSelectCard: (id: string) => void;
   onMoveCard: (id: string, dir: -1 | 1) => void;
   onDeleteCard: (id: string) => void;
-  onChangeTheme: (preset: ThemePresetId, radius: RadiusPresetId) => void;
+  onPatchTheme: (partial: Partial<PageTheme>) => void;
   onLoadStarter: () => void;
   onResetBlank: () => void;
   onNotify: (text: string, tone?: 'default' | 'success' | 'error') => void;
@@ -51,7 +50,7 @@ export function WorkspaceLeftSidebar({
   onSelectCard,
   onMoveCard,
   onDeleteCard,
-  onChangeTheme,
+  onPatchTheme,
   onLoadStarter,
   onResetBlank,
   onNotify,
@@ -287,9 +286,11 @@ export function WorkspaceLeftSidebar({
                 const title =
                   card.type === 'profile'
                     ? card.data.name || '个人名片'
-                    : card.data.title || meta.name;
+                    : card.type === 'spacer'
+                      ? card.data.label || '空白留白'
+                      : card.data.title || meta.name;
                 const badgeColor =
-                  card.type === 'profile' || card.type === 'link'
+                  card.type === 'profile' || card.type === 'link' || card.type === 'qrcode'
                     ? card.data.accentColor || meta.color
                     : meta.color;
                 const monogram =
@@ -322,7 +323,10 @@ export function WorkspaceLeftSidebar({
                         className="text-[10.5px] text-[var(--ink-3)]"
                         style={{ fontFamily: 'var(--mono)' }}
                       >
-                        {SIZE_LABELS[card.size]} · #{idx + 1}
+                        {page.theme.layoutMode === 'free'
+                          ? `${card.w ?? 260}×${card.h ?? 150}${card.pinned ? ' · 锁' : ''}`
+                          : SIZE_LABELS[card.size]}{' '}
+                        · #{idx + 1}
                       </div>
                     </div>
 
@@ -387,80 +391,11 @@ export function WorkspaceLeftSidebar({
       {/* TAB 3: Appearance & Themes */}
       {activeTab === 'theme' && (
         <div className="flex-1 overflow-y-auto p-3.5 space-y-5">
-          <div>
-            <div className="text-[11.5px] font-semibold text-[var(--ink-2)] mb-2">
-              整站视觉主题
-            </div>
-            <div className="space-y-1.5">
-              {THEME_LIST.map((theme) => {
-                const active = page.theme.preset === theme.id;
-                return (
-                  <button
-                    key={theme.id}
-                    type="button"
-                    onClick={() => onChangeTheme(theme.id, page.theme.radius)}
-                    className={`w-full flex items-center justify-between gap-2 p-2.5 rounded-[8px] border text-left transition cursor-pointer ${
-                      active
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                        : 'border-[var(--line)] bg-[var(--bg)] hover:border-[var(--line-strong)]'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[12.5px] font-semibold text-[var(--ink)]">
-                          {theme.name}
-                        </span>
-                        {active && <Check className="w-3.5 h-3.5 text-[var(--accent)]" />}
-                      </div>
-                      <span className="block text-[11px] text-[var(--ink-3)] truncate">
-                        {theme.tagline}
-                      </span>
-                    </div>
-                    <div className="flex -space-x-1 shrink-0">
-                      {theme.previewSwatches.map((hex, i) => (
-                        <span
-                          key={i}
-                          className="w-4 h-4 rounded-full border border-black/15"
-                          style={{ backgroundColor: hex }}
-                        />
-                      ))}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <div className="text-[11.5px] font-semibold text-[var(--ink-2)] mb-2">
-              卡片圆角大小
-            </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {(Object.keys(RADIUS_PRESETS) as RadiusPresetId[]).map((rid) => {
-                const active = page.theme.radius === rid;
-                return (
-                  <button
-                    key={rid}
-                    type="button"
-                    onClick={() => onChangeTheme(page.theme.preset, rid)}
-                    className={`py-2 px-2 rounded-[7px] border text-[11.5px] font-medium transition cursor-pointer ${
-                      active
-                        ? 'border-[var(--btn-dark)] bg-[var(--btn-dark)] text-white'
-                        : 'border-[var(--line)] bg-[var(--bg)] text-[var(--ink-2)] hover:bg-[var(--bg-subtle)]'
-                    }`}
-                  >
-                    <div>{RADIUS_PRESETS[rid].label}</div>
-                    <div
-                      className={`text-[10px] mt-0.5 ${active ? 'text-white/75' : 'text-[var(--ink-3)]'}`}
-                      style={{ fontFamily: 'var(--mono)' }}
-                    >
-                      {RADIUS_PRESETS[rid].code}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <AppearanceControls
+            theme={page.theme}
+            onPatchTheme={onPatchTheme}
+            onNotify={onNotify}
+          />
 
           <div className="pt-3 border-t border-[var(--line)] space-y-2">
             <div className="text-[11.5px] font-semibold text-[var(--ink-2)]">快捷模板</div>

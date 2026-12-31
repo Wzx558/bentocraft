@@ -3,7 +3,15 @@ import { Search, Plus, Palette, Download, Eye, Undo2, ArrowRight } from 'lucide-
 import type { CardItem, ThemePresetId } from '../types/page';
 import { PLATFORM_PRESETS } from '../data/platforms';
 import { THEME_LIST } from '../data/themes';
-import { createLinkCard, createProfileCard, createSectionCard } from '../cards/registry';
+import {
+  createImageCard,
+  createLinkCard,
+  createNoteCard,
+  createProfileCard,
+  createQrCodeCard,
+  createSectionCard,
+  createSpacerCard,
+} from '../cards/registry';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -74,6 +82,46 @@ export function CommandPalette({
         badgeColor: '#525866',
         keywords: 'section 分组 标题 分隔',
         run: () => onAddCard(createSectionCard()),
+      },
+      {
+        id: 'act-add-image',
+        group: '常用操作',
+        title: '新增一张图片 / 作品集卡片',
+        subtitle: '上传摄影作品或海报，访客点击可放大查看',
+        badge: 'IMG',
+        badgeColor: '#0f766e',
+        keywords: 'image photo gallery 图片 相册 作品集 海报',
+        run: () => onAddCard(createImageCard()),
+      },
+      {
+        id: 'act-add-note',
+        group: '常用操作',
+        title: '新增一张文字便签 / 签名卡',
+        subtitle: '展示座右铭、近期动态或待办清单',
+        badge: 'NT',
+        badgeColor: '#8e6f3e',
+        keywords: 'note quote text 便签 文字 座右铭 动态',
+        run: () => onAddCard(createNoteCard()),
+      },
+      {
+        id: 'act-add-qrcode',
+        group: '常用操作',
+        title: '新增一张二维码弹窗卡片',
+        subtitle: '上传微信/公众号/赞赏码，点击高清弹出扫码',
+        badge: 'QR',
+        badgeColor: '#0e8345',
+        keywords: 'qrcode qr 微信 公众号 二维码 扫码',
+        run: () => onAddCard(createQrCodeCard()),
+      },
+      {
+        id: 'act-add-spacer',
+        group: '常用操作',
+        title: '新增一个空白留白占位卡',
+        subtitle: '预览和导出时透明隐藏，在网格中自由制造留白',
+        badge: 'SP',
+        badgeColor: '#868c98',
+        keywords: 'spacer 空白 留白 占位',
+        run: () => onAddCard(createSpacerCard()),
       },
       {
         id: 'act-export',
