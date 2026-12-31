@@ -5,7 +5,20 @@ export type CardType =
   | 'image'
   | 'note'
   | 'qrcode'
-  | 'spacer';
+  | 'spacer'
+  | 'clock'
+  | 'map'
+  | 'stats'
+  | 'countdown'
+  | 'music'
+  | 'video'
+  | 'gallery'
+  | 'project'
+  | 'timeline'
+  | 'skills'
+  | 'github'
+  | 'faq'
+  | 'embed';
 
 export type CardSize = '1x1' | '2x1' | '3x1' | '4x1' | '1x2' | '2x2' | '2x3';
 
@@ -128,6 +141,171 @@ export interface SpacerCardData {
   label: string;
 }
 
+// --- Pack 1: Live Micro-Widgets ---
+export interface ClockCardData {
+  title: string;
+  timezone: string;
+  format24h: boolean;
+  showSeconds: boolean;
+  statusText: string;
+  statusColor: string;
+  accentColor: string;
+  cardBg: string;
+}
+
+export interface MapCardData {
+  title: string;
+  subtitle: string;
+  lat: number;
+  lng: number;
+  pinLabel: string;
+  mapTheme: 'light' | 'dark' | 'blueprint';
+  linkUrl: string;
+  accentColor: string;
+  cardBg: string;
+}
+
+export interface StatEntry {
+  label: string;
+  value: string;
+  note?: string;
+}
+
+export interface StatsCardData {
+  title: string;
+  items: StatEntry[];
+  accentColor: string;
+  cardBg: string;
+}
+
+export interface CountdownCardData {
+  title: string;
+  subtitle: string;
+  mode: 'countdown' | 'progress';
+  targetDate: string;
+  progress: number;
+  progressLabel: string;
+  accentColor: string;
+  cardBg: string;
+}
+
+// --- Pack 2: Media & Gallery ---
+export interface MusicCardData {
+  title: string;
+  artist: string;
+  albumCover: string;
+  platform: 'netease' | 'spotify' | 'apple' | 'podcast' | 'custom';
+  listenUrl: string;
+  embedUrl: string;
+  playingLabel: string;
+  accentColor: string;
+  cardBg: string;
+}
+
+export interface VideoCardData {
+  title: string;
+  subtitle: string;
+  videoUrl: string;
+  posterImage: string;
+  autoEmbed: boolean;
+  cardBg: string;
+}
+
+export interface GalleryImageEntry {
+  url: string;
+  caption?: string;
+}
+
+export interface GalleryCardData {
+  title: string;
+  subtitle: string;
+  layout: 'carousel' | 'grid';
+  images: GalleryImageEntry[];
+  cardBg: string;
+}
+
+// --- Pack 3: Portfolio & Resume ---
+export interface ProjectCardData {
+  title: string;
+  badge: string;
+  description: string;
+  coverImage: string;
+  tags: string[];
+  demoUrl: string;
+  repoUrl: string;
+  demoLabel: string;
+  repoLabel: string;
+  accentColor: string;
+  cardBg: string;
+}
+
+export interface TimelineEntry {
+  period: string;
+  role: string;
+  org: string;
+  detail?: string;
+}
+
+export interface TimelineCardData {
+  title: string;
+  subtitle: string;
+  items: TimelineEntry[];
+  accentColor: string;
+  cardBg: string;
+}
+
+export interface SkillEntry {
+  name: string;
+  level: number;
+}
+
+export interface SkillsCardData {
+  title: string;
+  subtitle: string;
+  displayMode: 'bars' | 'pills';
+  items: SkillEntry[];
+  accentColor: string;
+  cardBg: string;
+}
+
+// --- Pack 4: Developer & Conversion ---
+export interface GithubCardData {
+  title: string;
+  username: string;
+  tagline: string;
+  starsText: string;
+  reposText: string;
+  highlightRepo: string;
+  showHeatmap: boolean;
+  accentColor: string;
+  cardBg: string;
+}
+
+export interface FaqEntry {
+  question: string;
+  answer: string;
+  price?: string;
+  tag?: string;
+}
+
+export interface FaqCardData {
+  title: string;
+  mode: 'pricing' | 'faq';
+  items: FaqEntry[];
+  ctaLabel: string;
+  ctaUrl: string;
+  accentColor: string;
+  cardBg: string;
+}
+
+export interface EmbedCardData {
+  title: string;
+  embedUrl: string;
+  showHeader: boolean;
+  cardBg: string;
+}
+
+// --- Card Item Union ---
 export type ProfileCardItem = CardLayoutAndStyle & {
   id: string;
   type: 'profile';
@@ -177,6 +355,97 @@ export type SpacerCardItem = CardLayoutAndStyle & {
   data: SpacerCardData;
 };
 
+export type ClockCardItem = CardLayoutAndStyle & {
+  id: string;
+  type: 'clock';
+  size: CardSize;
+  data: ClockCardData;
+};
+
+export type MapCardItem = CardLayoutAndStyle & {
+  id: string;
+  type: 'map';
+  size: CardSize;
+  data: MapCardData;
+};
+
+export type StatsCardItem = CardLayoutAndStyle & {
+  id: string;
+  type: 'stats';
+  size: CardSize;
+  data: StatsCardData;
+};
+
+export type CountdownCardItem = CardLayoutAndStyle & {
+  id: string;
+  type: 'countdown';
+  size: CardSize;
+  data: CountdownCardData;
+};
+
+export type MusicCardItem = CardLayoutAndStyle & {
+  id: string;
+  type: 'music';
+  size: CardSize;
+  data: MusicCardData;
+};
+
+export type VideoCardItem = CardLayoutAndStyle & {
+  id: string;
+  type: 'video';
+  size: CardSize;
+  data: VideoCardData;
+};
+
+export type GalleryCardItem = CardLayoutAndStyle & {
+  id: string;
+  type: 'gallery';
+  size: CardSize;
+  data: GalleryCardData;
+};
+
+export type ProjectCardItem = CardLayoutAndStyle & {
+  id: string;
+  type: 'project';
+  size: CardSize;
+  data: ProjectCardData;
+};
+
+export type TimelineCardItem = CardLayoutAndStyle & {
+  id: string;
+  type: 'timeline';
+  size: CardSize;
+  data: TimelineCardData;
+};
+
+export type SkillsCardItem = CardLayoutAndStyle & {
+  id: string;
+  type: 'skills';
+  size: CardSize;
+  data: SkillsCardData;
+};
+
+export type GithubCardItem = CardLayoutAndStyle & {
+  id: string;
+  type: 'github';
+  size: CardSize;
+  data: GithubCardData;
+};
+
+export type FaqCardItem = CardLayoutAndStyle & {
+  id: string;
+  type: 'faq';
+  size: CardSize;
+  data: FaqCardData;
+};
+
+export type EmbedCardItem = CardLayoutAndStyle & {
+  id: string;
+  type: 'embed';
+  size: CardSize;
+  data: EmbedCardData;
+};
+
 export type CardItem =
   | ProfileCardItem
   | LinkCardItem
@@ -184,7 +453,20 @@ export type CardItem =
   | ImageCardItem
   | NoteCardItem
   | QrCodeCardItem
-  | SpacerCardItem;
+  | SpacerCardItem
+  | ClockCardItem
+  | MapCardItem
+  | StatsCardItem
+  | CountdownCardItem
+  | MusicCardItem
+  | VideoCardItem
+  | GalleryCardItem
+  | ProjectCardItem
+  | TimelineCardItem
+  | SkillsCardItem
+  | GithubCardItem
+  | FaqCardItem
+  | EmbedCardItem;
 
 export interface PageMeta {
   pageTitle: string;

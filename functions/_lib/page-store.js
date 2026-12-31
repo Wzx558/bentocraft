@@ -19,6 +19,19 @@ const VALID_CARD_TYPES = new Set([
   'note',
   'qrcode',
   'spacer',
+  'clock',
+  'map',
+  'stats',
+  'countdown',
+  'music',
+  'video',
+  'gallery',
+  'project',
+  'timeline',
+  'skills',
+  'github',
+  'faq',
+  'embed',
 ]);
 
 function clampText(value, maxLen) {
@@ -172,6 +185,247 @@ function sanitizeCard(card, index) {
       ...common,
       data: {
         label: clampText(raw.label, 40),
+      },
+    };
+  }
+
+  if (type === 'clock') {
+    return {
+      ...common,
+      data: {
+        title: clampText(raw.title, 40) || '上海 · Shanghai',
+        timezone: clampText(raw.timezone, 40) || 'Asia/Shanghai',
+        format24h: raw.format24h !== false,
+        showSeconds: raw.showSeconds !== false,
+        statusText: clampText(raw.statusText, 30),
+        statusColor: sanitizeColor(raw.statusColor, '#16a34a'),
+        accentColor: sanitizeColor(raw.accentColor, '#2563eb'),
+        cardBg: sanitizeColor(raw.cardBg, ''),
+      },
+    };
+  }
+
+  if (type === 'map') {
+    const mapTheme = raw.mapTheme === 'dark' || raw.mapTheme === 'blueprint' ? raw.mapTheme : 'light';
+    return {
+      ...common,
+      data: {
+        title: clampText(raw.title, 40) || '所在城市',
+        subtitle: clampText(raw.subtitle, 60),
+        lat: Number.isFinite(Number(raw.lat)) ? Number(raw.lat) : 31.23,
+        lng: Number.isFinite(Number(raw.lng)) ? Number(raw.lng) : 121.47,
+        pinLabel: clampText(raw.pinLabel, 24),
+        mapTheme,
+        linkUrl: sanitizeUrl(raw.linkUrl) || '',
+        accentColor: sanitizeColor(raw.accentColor, '#266df0'),
+        cardBg: sanitizeColor(raw.cardBg, ''),
+      },
+    };
+  }
+
+  if (type === 'stats') {
+    const items = (Array.isArray(raw.items) ? raw.items : [])
+      .slice(0, 4)
+      .map((it) => ({
+        label: clampText(it?.label, 24) || '指标',
+        value: clampText(it?.value, 16) || '0',
+        note: clampText(it?.note, 32),
+      }));
+    return {
+      ...common,
+      data: {
+        title: clampText(raw.title, 40),
+        items: items.length > 0 ? items : [{ label: '核心指标', value: '100+', note: '' }],
+        accentColor: sanitizeColor(raw.accentColor, '#266df0'),
+        cardBg: sanitizeColor(raw.cardBg, ''),
+      },
+    };
+  }
+
+  if (type === 'countdown') {
+    return {
+      ...common,
+      data: {
+        title: clampText(raw.title, 50) || '倒计时',
+        subtitle: clampText(raw.subtitle, 60),
+        mode: raw.mode === 'progress' ? 'progress' : 'countdown',
+        targetDate: clampText(raw.targetDate, 16) || '2027-01-01',
+        progress: clampNum(raw.progress, 0, 100, 75),
+        progressLabel: clampText(raw.progressLabel, 40),
+        accentColor: sanitizeColor(raw.accentColor, '#ea580c'),
+        cardBg: sanitizeColor(raw.cardBg, ''),
+      },
+    };
+  }
+
+  if (type === 'music') {
+    const validPlatforms = new Set(['netease', 'spotify', 'apple', 'podcast', 'custom']);
+    return {
+      ...common,
+      data: {
+        title: clampText(raw.title, 60) || '正在听',
+        artist: clampText(raw.artist, 60),
+        albumCover: sanitizeAvatar(raw.albumCover, 180000),
+        platform: validPlatforms.has(raw.platform) ? raw.platform : 'netease',
+        listenUrl: sanitizeUrl(raw.listenUrl) || '',
+        embedUrl: sanitizeUrl(raw.embedUrl) || '',
+        playingLabel: clampText(raw.playingLabel, 24) || 'NOW PLAYING',
+        accentColor: sanitizeColor(raw.accentColor, '#e11d48'),
+        cardBg: sanitizeColor(raw.cardBg, ''),
+      },
+    };
+  }
+
+  if (type === 'video') {
+    return {
+      ...common,
+      data: {
+        title: clampText(raw.title, 60) || '视频展示',
+        subtitle: clampText(raw.subtitle, 80),
+        videoUrl: clampText(raw.videoUrl, 300),
+        posterImage: sanitizeAvatar(raw.posterImage, 220000),
+        autoEmbed: raw.autoEmbed !== false,
+        cardBg: sanitizeColor(raw.cardBg, ''),
+      },
+    };
+  }
+
+  if (type === 'gallery') {
+    const images = (Array.isArray(raw.images) ? raw.images : [])
+      .slice(0, 6)
+      .map((img) => ({
+        url: sanitizeAvatar(img?.url, 180000),
+        caption: clampText(img?.caption, 40),
+      }))
+      .filter((img) => Boolean(img.url));
+    return {
+      ...common,
+      data: {
+        title: clampText(raw.title, 50) || '多图照片墙',
+        subtitle: clampText(raw.subtitle, 80),
+        layout: raw.layout === 'grid' ? 'grid' : 'carousel',
+        images,
+        cardBg: sanitizeColor(raw.cardBg, ''),
+      },
+    };
+  }
+
+  if (type === 'project') {
+    const tags = (Array.isArray(raw.tags) ? raw.tags : [])
+      .map((t) => clampText(t, 24))
+      .filter(Boolean)
+      .slice(0, 6);
+    return {
+      ...common,
+      data: {
+        title: clampText(raw.title, 50) || '精选项目',
+        badge: clampText(raw.badge, 16),
+        description: clampText(raw.description, 200),
+        coverImage: sanitizeAvatar(raw.coverImage, 220000),
+        tags,
+        demoUrl: sanitizeUrl(raw.demoUrl) || '',
+        repoUrl: sanitizeUrl(raw.repoUrl) || '',
+        demoLabel: clampText(raw.demoLabel, 16) || '在线体验',
+        repoLabel: clampText(raw.repoLabel, 16) || '源码',
+        accentColor: sanitizeColor(raw.accentColor, '#2563eb'),
+        cardBg: sanitizeColor(raw.cardBg, ''),
+      },
+    };
+  }
+
+  if (type === 'timeline') {
+    const items = (Array.isArray(raw.items) ? raw.items : [])
+      .slice(0, 6)
+      .map((it) => ({
+        period: clampText(it?.period, 24),
+        role: clampText(it?.role, 36) || '角色',
+        org: clampText(it?.org, 40),
+        detail: clampText(it?.detail, 90),
+      }));
+    return {
+      ...common,
+      data: {
+        title: clampText(raw.title, 40) || '经历与履历',
+        subtitle: clampText(raw.subtitle, 24),
+        items,
+        accentColor: sanitizeColor(raw.accentColor, '#266df0'),
+        cardBg: sanitizeColor(raw.cardBg, ''),
+      },
+    };
+  }
+
+  if (type === 'skills') {
+    const items = (Array.isArray(raw.items) ? raw.items : [])
+      .slice(0, 10)
+      .map((it) => ({
+        name: clampText(it?.name, 32) || '技能',
+        level: clampNum(it?.level, 0, 100, 80),
+      }));
+    return {
+      ...common,
+      data: {
+        title: clampText(raw.title, 40) || '技能树',
+        subtitle: clampText(raw.subtitle, 24),
+        displayMode: raw.displayMode === 'pills' ? 'pills' : 'bars',
+        items,
+        accentColor: sanitizeColor(raw.accentColor, '#0f766e'),
+        cardBg: sanitizeColor(raw.cardBg, ''),
+      },
+    };
+  }
+
+  if (type === 'github') {
+    return {
+      ...common,
+      data: {
+        title: clampText(raw.title, 40) || 'GitHub',
+        username: clampText(raw.username, 40) || 'github',
+        tagline: clampText(raw.tagline, 60),
+        starsText: clampText(raw.starsText, 24),
+        reposText: clampText(raw.reposText, 24),
+        highlightRepo: clampText(raw.highlightRepo, 40),
+        showHeatmap: raw.showHeatmap !== false,
+        accentColor: sanitizeColor(raw.accentColor, '#16a34a'),
+        cardBg: sanitizeColor(raw.cardBg, ''),
+      },
+    };
+  }
+
+  if (type === 'faq') {
+    const items = (Array.isArray(raw.items) ? raw.items : [])
+      .slice(0, 6)
+      .map((it) => ({
+        question: clampText(it?.question, 50) || '条目',
+        answer: clampText(it?.answer, 180),
+        price: clampText(it?.price, 20),
+        tag: clampText(it?.tag, 12),
+      }));
+    const rawCta = clampText(raw.ctaUrl, 200);
+    const safeCta = rawCta.startsWith('mailto:') ? rawCta : sanitizeUrl(rawCta) || '';
+    return {
+      ...common,
+      data: {
+        title: clampText(raw.title, 40) || '服务与问答',
+        mode: raw.mode === 'faq' ? 'faq' : 'pricing',
+        items,
+        ctaLabel: clampText(raw.ctaLabel, 24),
+        ctaUrl: safeCta,
+        accentColor: sanitizeColor(raw.accentColor, '#7c3aed'),
+        cardBg: sanitizeColor(raw.cardBg, ''),
+      },
+    };
+  }
+
+  if (type === 'embed') {
+    const rawUrl = sanitizeUrl(raw.embedUrl) || '';
+    const safeEmbed = rawUrl.startsWith('https://') ? rawUrl : '';
+    return {
+      ...common,
+      data: {
+        title: clampText(raw.title, 50) || '嵌入组件',
+        embedUrl: safeEmbed,
+        showHeader: raw.showHeader !== false,
+        cardBg: sanitizeColor(raw.cardBg, ''),
       },
     };
   }

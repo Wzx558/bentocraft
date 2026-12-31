@@ -1,6 +1,6 @@
 [package]
 name = "bentocraft-desktop"
-version = "1.0.0"
+version = "1.1.0"
 description = "BentoCraft — 桌面端流程图引导个人建站工具"
 authors = ["BentoCraft Contributors"]
 license = "MIT"

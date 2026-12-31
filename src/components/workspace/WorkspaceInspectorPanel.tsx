@@ -7,13 +7,7 @@ import type {
   PageTheme,
 } from '../../types/page';
 import { CARD_REGISTRY } from '../../cards/registry';
-import { ProfileEditor } from '../../cards/profile/ProfileEditor';
-import { LinkEditor } from '../../cards/link/LinkEditor';
-import { SectionEditor } from '../../cards/section/SectionEditor';
-import { ImageEditor } from '../../cards/image/ImageEditor';
-import { NoteEditor } from '../../cards/note/NoteEditor';
-import { QrCodeEditor } from '../../cards/qrcode/QrCodeEditor';
-import { SpacerEditor } from '../../cards/spacer/SpacerEditor';
+import { CardEditorBody } from '../../cards/CardEditorBody';
 import { CardStyleControls } from '../CardStyleControls';
 import { AppearanceControls } from '../AppearanceControls';
 import { downloadStandaloneHtml } from '../../utils/htmlExporter';
@@ -175,58 +169,7 @@ export function WorkspaceInspectorPanel({
           onToggleShape={onToggleShape}
         />
 
-        {card.type === 'profile' && (
-          <ProfileEditor
-            data={card.data}
-            onChange={(nextData) => onUpdateCard({ ...card, data: nextData })}
-            onNotify={onNotify}
-          />
-        )}
-
-        {card.type === 'link' && (
-          <LinkEditor
-            data={card.data}
-            onChange={(nextData) => onUpdateCard({ ...card, data: nextData })}
-            onNotify={onNotify}
-          />
-        )}
-
-        {card.type === 'image' && (
-          <ImageEditor
-            data={card.data}
-            onChange={(nextData) => onUpdateCard({ ...card, data: nextData })}
-            onNotify={onNotify}
-          />
-        )}
-
-        {card.type === 'note' && (
-          <NoteEditor
-            data={card.data}
-            onChange={(nextData) => onUpdateCard({ ...card, data: nextData })}
-          />
-        )}
-
-        {card.type === 'qrcode' && (
-          <QrCodeEditor
-            data={card.data}
-            onChange={(nextData) => onUpdateCard({ ...card, data: nextData })}
-            onNotify={onNotify}
-          />
-        )}
-
-        {card.type === 'spacer' && (
-          <SpacerEditor
-            data={card.data}
-            onChange={(nextData) => onUpdateCard({ ...card, data: nextData })}
-          />
-        )}
-
-        {card.type === 'section' && (
-          <SectionEditor
-            data={card.data}
-            onChange={(nextData) => onUpdateCard({ ...card, data: nextData })}
-          />
-        )}
+        <CardEditorBody card={card} onUpdateCard={onUpdateCard} onNotify={onNotify} />
       </div>
 
       {/* Footer Actions */}

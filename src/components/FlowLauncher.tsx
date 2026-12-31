@@ -853,13 +853,9 @@ export function FlowLauncher({
                               {card
                                 ? card.type === 'profile'
                                   ? card.data.name
-                                  : card.type === 'link'
-                                    ? card.data.title
-                                    : card.type === 'section'
-                                      ? card.data.title
-                                      : card.type === 'note'
-                                        ? card.data.title || '便签'
-                                        : card.type
+                                  : card.type === 'spacer'
+                                    ? card.data.label || '留白'
+                                    : card.data.title || card.type
                                 : '空白卡片位'}
                             </div>
                           </div>

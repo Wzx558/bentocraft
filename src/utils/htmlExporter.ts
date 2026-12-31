@@ -8,6 +8,7 @@ import {
 import { findPlatformPreset } from '../data/platforms';
 import { findCuratedIcon } from '../data/icons';
 import { CANVAS_BASE_WIDTH, computeCanvasHeight, ensurePageDocument } from './layout';
+import { parseVideoEmbedUrl } from '../cards/widgets/MediaWidgetCards';
 import type {
   CardItem,
   CardStyleId,
@@ -343,6 +344,202 @@ function renderSectionCardHtml(card: SectionCardItem, isFree: boolean, index: nu
     </div>`;
 }
 
+function renderWidgetCardHtml(
+  card: CardItem,
+  cardStyle: CardStyleId,
+  hoverEffect: HoverEffectId,
+  isFree: boolean,
+  index: number
+): string {
+  const styleAttr = buildSurfaceCustomStyle(card, cardStyle, isFree, index);
+  const baseCls = `card style-${cardStyle} ${shapeClass(card)} ${spanClass(card, isFree)} widget-card`;
+
+  if (card.type === 'clock') {
+    const d = card.data;
+    return `
+      <article class="${baseCls}"${styleAttr}>
+        <div class="w-head"><span class="w-kicker">⏱ ${escapeHtml(d.title)}</span>${d.statusText ? `<span class="w-pill"><i class="w-dot" style="background:${escapeHtml(d.statusColor || '#16a34a')}"></i>${escapeHtml(d.statusText)}</span>` : ''}</div>
+        <div class="w-clock-time" data-clock-tz="${escapeHtml(d.timezone)}" data-clock-24="${d.format24h ? '1' : '0'}" data-clock-sec="${d.showSeconds ? '1' : '0'}">--:--</div>
+        <div class="w-sub">${escapeHtml(d.timezone)}</div>
+      </article>`;
+  }
+
+  if (card.type === 'map') {
+    const d = card.data;
+    const bg = d.mapTheme === 'dark' ? '#0f172a' : d.mapTheme === 'blueprint' ? '#102a5c' : '#eef3f8';
+    const fg = d.mapTheme === 'light' ? '#0f172a' : '#f8fafc';
+    const href = escapeHtml(d.linkUrl || `https://maps.google.com/?q=${d.lat},${d.lng}`);
+    return `
+      <a class="${baseCls} card-interactive hover-${hoverEffect}" href="${href}" target="_blank" rel="noopener noreferrer" style="${buildBoxPositionStyle(card, isFree, index)}background:${bg};color:${fg};justify-content:space-between;">
+        <span class="w-pill" style="align-self:flex-start;background:rgba(255,255,255,0.16);color:${fg}">📍 ${escapeHtml(d.pinLabel || 'LOCATION')}</span>
+        <div style="text-align:center;font-size:28px">📍</div>
+        <div><strong style="font-size:14px">${escapeHtml(d.title)}</strong>${d.subtitle ? `<div style="font-size:11px;opacity:0.75;font-family:monospace">${escapeHtml(d.subtitle)}</div>` : ''}</div>
+      </a>`;
+  }
+
+  if (card.type === 'stats') {
+    const d = card.data;
+    const items = (d.items || []).slice(0, 4).map((it, i) =>
+      `<div class="w-stat-box"><div class="w-stat-val" style="${i === 0 ? `color:${escapeHtml(d.accentColor || '#266df0')}` : ''}">${escapeHtml(it.value)}</div><div class="w-stat-lbl">${escapeHtml(it.label)}</div>${it.note ? `<div class="w-sub">${escapeHtml(it.note)}</div>` : ''}</div>`
+    ).join('');
+    return `
+      <article class="${baseCls}"${styleAttr}>
+        ${d.title ? `<div class="w-kicker">${escapeHtml(d.title)}</div>` : ''}
+        <div class="w-stat-grid">${items}</div>
+      </article>`;
+  }
+
+  if (card.type === 'countdown') {
+    const d = card.data;
+    const pct = Math.max(0, Math.min(100, Number(d.progress) || 0));
+    const accent = escapeHtml(d.accentColor || '#ea580c');
+    const body = d.mode === 'progress'
+      ? `<div class="w-bar-track"><div class="w-bar-fill" style="width:${pct}%;background:${accent}"></div></div><div class="w-head"><span class="w-sub">${escapeHtml(d.progressLabel || `${pct}%`)}</span><span class="w-kicker">${pct}%</span></div>`
+      : `<div class="w-cd-grid" data-countdown="${escapeHtml(d.targetDate)}" data-accent="${accent}"></div>`;
+    return `
+      <article class="${baseCls}"${styleAttr}>
+        <div><div class="w-title">${escapeHtml(d.title)}</div>${d.subtitle ? `<div class="w-sub">${escapeHtml(d.subtitle)}</div>` : ''}</div>
+        ${body}
+      </article>`;
+  }
+
+  if (card.type === 'music') {
+    const d = card.data;
+    const accent = escapeHtml(d.accentColor || '#e11d48');
+    const cover = d.albumCover
+      ? `<img src="${escapeHtml(d.albumCover)}" alt="${escapeHtml(d.title)}" class="w-vinyl-img" />`
+      : `<div class="w-vinyl-disc" style="background:radial-gradient(circle,#111 26%,${accent} 28%,#18181b 65%)"></div>`;
+    const tag = d.listenUrl ? 'a' : 'article';
+    const extra = d.listenUrl ? ` href="${escapeHtml(d.listenUrl)}" target="_blank" rel="noopener noreferrer"` : '';
+    return `
+      <${tag} class="${baseCls} ${d.listenUrl ? `card-interactive hover-${hoverEffect}` : ''}"${extra}${styleAttr} style="flex-direction:row;align-items:center;gap:14px;">
+        ${cover}
+        <div style="min-width:0;flex:1"><div class="w-kicker" style="color:${accent}">♫ ${escapeHtml(d.playingLabel || 'NOW PLAYING')}</div><div class="w-title">${escapeHtml(d.title)}</div><div class="w-sub">${escapeHtml(d.artist)}</div></div>
+      </${tag}>`;
+  }
+
+  if (card.type === 'video') {
+    const d = card.data;
+    const parsed = parseVideoEmbedUrl(d.videoUrl);
+    if (d.autoEmbed && (parsed.provider === 'bilibili' || parsed.provider === 'youtube')) {
+      return `
+        <article class="${baseCls}" style="${buildBoxPositionStyle(card, isFree, index)}padding:0;overflow:hidden;">
+          <iframe src="${escapeHtml(parsed.embedUrl)}" title="${escapeHtml(d.title)}" style="width:100%;height:100%;border:0;min-height:180px" allowfullscreen loading="lazy"></iframe>
+        </article>`;
+    }
+    const href = escapeHtml(d.videoUrl || '#');
+    return `
+      <a class="${baseCls} card-interactive hover-${hoverEffect}" href="${href}" target="_blank" rel="noopener noreferrer" style="${buildBoxPositionStyle(card, isFree, index)}background:#131517;color:#fff;justify-content:space-between;">
+        <span class="w-kicker" style="color:#fff">▶ VIDEO</span>
+        <div><div class="w-title" style="color:#fff">${escapeHtml(d.title)}</div><div class="w-sub" style="color:rgba(255,255,255,0.72)">${escapeHtml(d.subtitle)}</div></div>
+      </a>`;
+  }
+
+  if (card.type === 'gallery') {
+    const d = card.data;
+    const imgs = (d.images || []).filter((i) => i.url);
+    const gridHtml = imgs.slice(0, 4).map((im) => {
+      const payload = escapeHtml(JSON.stringify({ kind: 'image', title: im.caption || d.title, image: im.url }));
+      return `<button type="button" class="w-gal-item" data-modal="${payload}"><img src="${escapeHtml(im.url)}" alt="${escapeHtml(im.caption || d.title)}" /></button>`;
+    }).join('');
+    return `
+      <article class="${baseCls}"${styleAttr}>
+        <div class="w-head"><span class="w-title">${escapeHtml(d.title)}</span><span class="w-kicker">${imgs.length} PHOTOS</span></div>
+        <div class="w-gal-grid">${gridHtml || '<div class="w-sub">暂无图片</div>'}</div>
+      </article>`;
+  }
+
+  if (card.type === 'project') {
+    const d = card.data;
+    const accent = escapeHtml(d.accentColor || '#2563eb');
+    const tags = (d.tags || []).slice(0, 5).map((t) => `<span class="chip">${escapeHtml(t)}</span>`).join('');
+    return `
+      <article class="${baseCls}"${styleAttr} style="padding:0;overflow:hidden;">
+        ${d.coverImage ? `<img src="${escapeHtml(d.coverImage)}" alt="${escapeHtml(d.title)}" style="width:100%;height:120px;object-fit:cover;display:block" />` : ''}
+        <div style="padding:14px 16px;display:flex;flex-direction:column;gap:8px;flex:1">
+          <div class="w-head"><span class="w-title">${escapeHtml(d.title)}</span>${d.badge ? `<span class="w-pill" style="color:${accent}">${escapeHtml(d.badge)}</span>` : ''}</div>
+          ${d.description ? `<div class="w-sub" style="line-height:1.5">${escapeHtml(d.description)}</div>` : ''}
+          ${tags ? `<div class="chips">${tags}</div>` : ''}
+          <div style="display:flex;gap:8px;margin-top:auto">
+            ${d.demoUrl ? `<a href="${escapeHtml(d.demoUrl)}" target="_blank" rel="noopener noreferrer" class="w-btn" style="background:${accent};color:#fff">${escapeHtml(d.demoLabel || '在线体验')} ↗</a>` : ''}
+            ${d.repoUrl ? `<a href="${escapeHtml(d.repoUrl)}" target="_blank" rel="noopener noreferrer" class="w-btn outline">${escapeHtml(d.repoLabel || '源码')}</a>` : ''}
+          </div>
+        </div>
+      </article>`;
+  }
+
+  if (card.type === 'timeline') {
+    const d = card.data;
+    const accent = escapeHtml(d.accentColor || '#266df0');
+    const rows = (d.items || []).map((it) =>
+      `<div class="w-tl-row"><div class="w-head"><strong style="font-size:12.5px">${escapeHtml(it.role)}</strong><span class="w-kicker">${escapeHtml(it.period)}</span></div><div style="font-size:11.5px;color:${accent};font-weight:500">${escapeHtml(it.org)}</div>${it.detail ? `<div class="w-sub">${escapeHtml(it.detail)}</div>` : ''}</div>`
+    ).join('');
+    return `
+      <article class="${baseCls}"${styleAttr}>
+        <div class="w-head"><span class="w-title">${escapeHtml(d.title)}</span><span class="w-kicker">${escapeHtml(d.subtitle || '')}</span></div>
+        <div class="w-list">${rows}</div>
+      </article>`;
+  }
+
+  if (card.type === 'skills') {
+    const d = card.data;
+    const accent = escapeHtml(d.accentColor || '#0f766e');
+    const rows = d.displayMode === 'pills'
+      ? `<div class="chips">${(d.items || []).map((s) => `<span class="chip">${escapeHtml(s.name)} ${s.level}%</span>`).join('')}</div>`
+      : `<div class="w-list">${(d.items || []).map((s) => `<div><div class="w-head"><span style="font-size:12px;font-weight:500">${escapeHtml(s.name)}</span><span class="w-kicker" style="color:${accent}">${s.level}%</span></div><div class="w-bar-track" style="height:6px;margin-top:4px"><div class="w-bar-fill" style="width:${s.level}%;background:${accent}"></div></div></div>`).join('')}</div>`;
+    return `
+      <article class="${baseCls}"${styleAttr}>
+        <div class="w-head"><span class="w-title">${escapeHtml(d.title)}</span><span class="w-kicker">${escapeHtml(d.subtitle || '')}</span></div>
+        ${rows}
+      </article>`;
+  }
+
+  if (card.type === 'github') {
+    const d = card.data;
+    const accent = escapeHtml(d.accentColor || '#16a34a');
+    const user = (d.username || 'github').replace(/^@/, '');
+    const cells = Array.from({ length: 48 }, (_, i) => {
+      const op = [0.1, 0.3, 0.55, 0.8, 1][(i * 7 + user.length) % 5];
+      return `<span style="aspect-ratio:1;border-radius:3px;background:${accent};opacity:${op}"></span>`;
+    }).join('');
+    return `
+      <a class="${baseCls} card-interactive hover-${hoverEffect}" href="https://github.com/${encodeURIComponent(user)}" target="_blank" rel="noopener noreferrer"${styleAttr}>
+        <div class="w-head"><span class="w-title">@${escapeHtml(user)}</span><span class="w-kicker">GITHUB ↗</span></div>
+        ${d.tagline ? `<div class="w-sub">${escapeHtml(d.tagline)}</div>` : ''}
+        ${d.showHeatmap ? `<div style="display:grid;grid-template-columns:repeat(12,1fr);gap:3px;margin:4px 0">${cells}</div>` : ''}
+        <div class="chips">${d.starsText ? `<span class="chip">★ ${escapeHtml(d.starsText)}</span>` : ''}${d.reposText ? `<span class="chip">${escapeHtml(d.reposText)}</span>` : ''}</div>
+      </a>`;
+  }
+
+  if (card.type === 'faq') {
+    const d = card.data;
+    const accent = escapeHtml(d.accentColor || '#7c3aed');
+    const rows = (d.items || []).map((it, i) =>
+      d.mode === 'faq'
+        ? `<details class="w-faq-item"${i === 0 ? ' open' : ''}><summary>${escapeHtml(it.question)}</summary><p>${escapeHtml(it.answer)}</p></details>`
+        : `<div class="w-faq-item"><div class="w-head"><strong style="font-size:12px">${escapeHtml(it.question)}</strong><span style="font-size:12px;font-weight:700;color:${accent};font-family:monospace">${escapeHtml(it.price || '')}</span></div>${it.answer ? `<p>${escapeHtml(it.answer)}</p>` : ''}</div>`
+    ).join('');
+    return `
+      <article class="${baseCls}"${styleAttr}>
+        <div class="w-head"><span class="w-title">${escapeHtml(d.title)}</span><span class="w-kicker" style="color:${accent}">${d.mode === 'pricing' ? 'PRICING' : 'FAQ'}</span></div>
+        <div class="w-list">${rows}</div>
+        ${d.ctaLabel && d.ctaUrl ? `<a href="${escapeHtml(d.ctaUrl)}" target="_blank" rel="noopener noreferrer" class="w-btn" style="background:${accent};color:#fff;justify-content:center;margin-top:auto">${escapeHtml(d.ctaLabel)} ↗</a>` : ''}
+      </article>`;
+  }
+
+  if (card.type === 'embed') {
+    const d = card.data;
+    const safeUrl = /^https:\/\//i.test((d.embedUrl || '').trim()) ? d.embedUrl.trim() : '';
+    return `
+      <article class="${baseCls}" style="${buildBoxPositionStyle(card, isFree, index)}padding:0;overflow:hidden;">
+        ${d.showHeader ? `<div style="padding:8px 12px;border-bottom:1px solid var(--card-border);font-size:12px;font-weight:600">${escapeHtml(d.title)}</div>` : ''}
+        ${safeUrl ? `<iframe src="${escapeHtml(safeUrl)}" title="${escapeHtml(d.title)}" style="width:100%;flex:1;border:0;min-height:160px" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" loading="lazy"></iframe>` : `<div style="padding:20px;text-align:center" class="w-sub">未配置嵌入地址</div>`}
+      </article>`;
+  }
+
+  return '';
+}
+
 function renderCardHtml(
   card: CardItem,
   cardStyle: CardStyleId,
@@ -363,6 +560,20 @@ function renderCardHtml(
       return renderSpacerCardHtml(card, isFree, index);
     case 'section':
       return renderSectionCardHtml(card, isFree, index);
+    case 'clock':
+    case 'map':
+    case 'stats':
+    case 'countdown':
+    case 'music':
+    case 'video':
+    case 'gallery':
+    case 'project':
+    case 'timeline':
+    case 'skills':
+    case 'github':
+    case 'faq':
+    case 'embed':
+      return renderWidgetCardHtml(card, cardStyle, hoverEffect, isFree, index);
     case 'link':
     default:
       return renderLinkCardHtml(card, cardStyle, hoverEffect, isFree, index);
@@ -557,6 +768,34 @@ export function buildStandaloneHtml(rawPage: PageDocument): string {
     .qr-thumb img { width: 100%; height: 100%; object-fit: contain; }
     .qr-empty { font: 700 13px/1 var(--mono); color: #131517; }
     footer { text-align: center; margin-top: 36px; padding-top: 18px; border-top: 1px solid var(--card-border); font: 400 12px/1.5 var(--mono); color: var(--text-muted); }
+    .widget-card { padding: 16px; display: flex; flex-direction: column; gap: 10px; justify-content: space-between; text-decoration: none; color: inherit; }
+    .w-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .w-title { font-size: 14px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .w-kicker { font-size: 10.5px; font-weight: 600; color: var(--card-sub); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; text-transform: uppercase; letter-spacing: 0.05em; }
+    .w-sub { font-size: 11.5px; color: var(--card-sub); }
+    .w-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 600; background: var(--card-chip-bg); color: var(--card-chip-text); }
+    .w-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+    .w-clock-time { font-size: 32px; font-weight: 700; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: -0.04em; line-height: 1; }
+    .w-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 8px; }
+    .w-stat-box { padding: 8px 10px; border-radius: 9px; background: var(--card-chip-bg); border: 1px solid var(--card-border); }
+    .w-stat-val { font-size: 20px; font-weight: 700; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; line-height: 1.1; }
+    .w-stat-lbl { font-size: 11px; font-weight: 500; margin-top: 4px; }
+    .w-bar-track { height: 10px; width: 100%; border-radius: 999px; background: var(--card-chip-bg); overflow: hidden; }
+    .w-bar-fill { height: 100%; border-radius: 999px; }
+    .w-cd-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .w-cd-box { padding: 8px 4px; border-radius: 9px; background: var(--card-chip-bg); border: 1px solid var(--card-border); text-align: center; }
+    .w-cd-num { font-size: 18px; font-weight: 700; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .w-vinyl-img, .w-vinyl-disc { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; flex-shrink: 0; border: 2px solid rgba(255,255,255,0.2); }
+    .w-gal-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; flex: 1; }
+    .w-gal-item { border: 0; padding: 0; border-radius: 8px; overflow: hidden; cursor: pointer; background: rgba(0,0,0,0.06); aspect-ratio: 4/3; }
+    .w-gal-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .w-list { display: flex; flex-direction: column; gap: 8px; }
+    .w-tl-row { padding-left: 10px; border-left: 2px solid var(--card-border); }
+    .w-faq-item { padding: 8px 10px; border-radius: 8px; background: var(--card-chip-bg); border: 1px solid var(--card-border); }
+    .w-faq-item summary { font-size: 12px; font-weight: 600; cursor: pointer; }
+    .w-faq-item p { font-size: 11px; color: var(--card-sub); margin-top: 4px; line-height: 1.5; }
+    .w-btn { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 7px; font-size: 11.5px; font-weight: 600; text-decoration: none; }
+    .w-btn.outline { background: var(--card-chip-bg); color: var(--text); border: 1px solid var(--card-border); }
     #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(12px); background: #141517; color: #fff; padding: 9px 16px; border-radius: 8px; font-size: 12.5px; opacity: 0; pointer-events: none; transition: opacity 0.18s ease, transform 0.18s ease; z-index: 90; }
     #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
     #bc-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.62); backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 80; }
@@ -658,6 +897,31 @@ export function buildStandaloneHtml(rawPage: PageDocument): string {
           } catch (e) {}
         });
       });
+      function tickWidgets() {
+        var now = new Date();
+        document.querySelectorAll('[data-clock-tz]').forEach(function (el) {
+          try {
+            el.textContent = new Intl.DateTimeFormat('en-US', {
+              timeZone: el.getAttribute('data-clock-tz') || 'Asia/Shanghai',
+              hour: '2-digit',
+              minute: '2-digit',
+              second: el.getAttribute('data-clock-sec') === '1' ? '2-digit' : undefined,
+              hour12: el.getAttribute('data-clock-24') !== '1',
+            }).format(now);
+          } catch (e) { el.textContent = now.toTimeString().slice(0, 8); }
+        });
+        document.querySelectorAll('[data-countdown]').forEach(function (el) {
+          var target = Date.parse((el.getAttribute('data-countdown') || '') + 'T00:00:00');
+          var diff = Math.max(0, isFinite(target) ? target - now.getTime() : 0);
+          var accent = el.getAttribute('data-accent') || '#ea580c';
+          var d = Math.floor(diff / 86400000), h = Math.floor((diff % 86400000) / 3600000), m = Math.floor((diff % 3600000) / 60000), s = Math.floor((diff % 60000) / 1000);
+          el.innerHTML = [[d,'天'],[String(h).padStart(2,'0'),'时'],[String(m).padStart(2,'0'),'分'],[String(s).padStart(2,'0'),'秒']].map(function(p,i){
+            return '<div class="w-cd-box"><div class="w-cd-num" style="'+(i===0?'color:'+accent:'')+'">'+p[0]+'</div><div class="w-sub">'+p[1]+'</div></div>';
+          }).join('');
+        });
+      }
+      tickWidgets();
+      setInterval(tickWidgets, 1000);
     })();
   </script>
 </body>

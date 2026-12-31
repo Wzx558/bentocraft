@@ -12,6 +12,27 @@ import { ImageCard } from '../cards/image/ImageCard';
 import { NoteCard } from '../cards/note/NoteCard';
 import { QrCodeCard } from '../cards/qrcode/QrCodeCard';
 import { SpacerCard } from '../cards/spacer/SpacerCard';
+import {
+  ClockCard,
+  CountdownCard,
+  MapCard,
+  StatsCard,
+} from '../cards/widgets/LiveWidgetCards';
+import {
+  GalleryCard,
+  MusicCard,
+  VideoCard,
+} from '../cards/widgets/MediaWidgetCards';
+import {
+  ProjectCard,
+  SkillsCard,
+  TimelineCard,
+} from '../cards/widgets/PortfolioWidgetCards';
+import {
+  EmbedCard,
+  FaqCard,
+  GithubCard,
+} from '../cards/widgets/DevWidgetCards';
 
 export function getCardCustomBg(card: CardItem): string {
   if (card.type === 'section' || card.type === 'spacer') return '';
@@ -101,6 +122,32 @@ export function renderCardBody(
       return <QrCodeCard card={card} isPreview={isPreview} onOpenModal={onOpenModal} />;
     case 'spacer':
       return <SpacerCard card={card} isPreview={isPreview} />;
+    case 'clock':
+      return <ClockCard card={card} />;
+    case 'map':
+      return <MapCard card={card} isPreview={isPreview} />;
+    case 'stats':
+      return <StatsCard card={card} />;
+    case 'countdown':
+      return <CountdownCard card={card} />;
+    case 'music':
+      return <MusicCard card={card} isPreview={isPreview} />;
+    case 'video':
+      return <VideoCard card={card} isPreview={isPreview} />;
+    case 'gallery':
+      return <GalleryCard card={card} isPreview={isPreview} onOpenModal={onOpenModal} />;
+    case 'project':
+      return <ProjectCard card={card} isPreview={isPreview} />;
+    case 'timeline':
+      return <TimelineCard card={card} />;
+    case 'skills':
+      return <SkillsCard card={card} />;
+    case 'github':
+      return <GithubCard card={card} isPreview={isPreview} />;
+    case 'faq':
+      return <FaqCard card={card} isPreview={isPreview} />;
+    case 'embed':
+      return <EmbedCard card={card} isPreview={isPreview} />;
     case 'link':
     default:
       return (
